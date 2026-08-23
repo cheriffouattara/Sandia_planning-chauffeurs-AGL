@@ -202,19 +202,23 @@ ws = wb.create_sheet("Suivi des tâches", 0)
 SH = "'Suivi des tâches'"
 ws.sheet_view.showGridLines = False
 
+# A ID | B Projet | C Tâche | D Livrable | E Responsable | F Interlocuteur | G Priorité
+# H Statut | I Poids | J Part du projet | K Début | L ETA | M Réalisation
+# N Jours restants | O Écart délai | P Alerte | Q Commentaires | R Rang projet (masquée)
 HEADERS = ["ID","Projet","Tâche","Livrable attendu","Responsable","Interlocuteur","Priorité",
-           "Statut","% Avancement","Date de début","ETA (échéance)","Date de réalisation",
+           "Statut","Poids","Part du projet","Date de début","ETA (échéance)","Date de réalisation",
            "Jours restants","Écart délai (j)","Alerte","Commentaires","Rang projet"]
-WIDTHS  = [6,28,50,38,13,18,12,15,13,13,14,15,13,13,17,32,11]
-COL_SAISIE = (8, 9, 10, 11, 12, 16)   # H I J K L P
+WIDTHS  = [6,28,48,36,13,18,12,15,9,13,13,14,15,13,13,17,30,11]
+COL_SAISIE = (8, 9, 11, 12, 13, 17)   # Statut, Poids, Début, ETA, Réalisation, Commentaires
 WRAP       = (3, 4, 6)
+NCOL       = 18
 
 ws["A1"] = "SUIVI DES TÂCHES — PORTEFEUILLE PROJETS AGL"
 ws["A1"].font = Font(name=FONT, size=15, bold=True, color=C_TITRE)
-ws["A2"] = ("Saisir uniquement les cellules à fond jaune clair. Les colonnes ID, Jours restants, "
-            "Écart délai et Alerte sont calculées. Les seuils et les libellés se règlent dans l'onglet Paramètres.")
+ws["A2"] = ("Saisir uniquement les cellules à fond jaune clair. L'avancement d'un projet se déduit des tâches "
+            "terminées, pondérées par leur poids : aucun pourcentage ne se saisit. Seuils et libellés dans l'onglet Paramètres.")
 ws["A2"].font = F(9, i=True, col=C_GRIS_TXT)
-ws.merge_cells("A1:P1"); ws.merge_cells("A2:P2")
+ws.merge_cells("A1:Q1"); ws.merge_cells("A2:Q2")
 ws.row_dimensions[1].height = 24; ws.row_dimensions[2].height = 16
 
 for i, h in enumerate(HEADERS, start=1):
@@ -226,8 +230,8 @@ ws.row_dimensions[HR].height = 32
 def ratio(r):
     """Part de la durée planifiée encore disponible. Sans date de début, la durée
     présumée vaut deux fois la fenêtre par défaut."""
-    return (f'IF(AND($J{r}<>"",$K{r}>$J{r}),($K{r}-TODAY())/($K{r}-$J{r}),'
-            f'($K{r}-TODAY())/MAX(1,SEUIL_FENETRE_J*2))')
+    return (f'IF(AND($K{r}<>"",$L{r}>$K{r}),($L{r}-TODAY())/($L{r}-$K{r}),'
+            f'($L{r}-TODAY())/MAX(1,SEUIL_FENETRE_J*2))')
 
 for n in range(LAST - FIRST + 1):
     r = FIRST + n
@@ -236,67 +240,77 @@ for n in range(LAST - FIRST + 1):
     if reel:
         proj, tache, livr, inter, prio, eta = T[n]
         vals = {2: proj, 3: tache, 4: livr, 5: PILOTE, 6: inter, 7: prio,
-                8: STATUTS[0][0], 9: 0, 11: eta}
+                8: STATUTS[0][0], 9: 1, 12: eta}
     else:
-        vals = {}
-    for i in range(1, 18):
+        vals = {9: 1}          # poids par défaut, y compris en réserve
+    for i in range(1, NCOL + 1):
         c = ws.cell(row=r, column=i, value=vals.get(i))
         c.font = F(10); c.fill = fill(band); c.border = BORDER
         c.alignment = Alignment(vertical="center", wrap_text=(i in WRAP))
     for col in COL_SAISIE:
         ws.cell(row=r, column=col).fill = fill(C_JAUNE)
-    for col in (1, 7, 8, 9, 10, 11, 12, 13, 14, 15):
+    for col in (1, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16):
         ws.cell(row=r, column=col).alignment = Alignment(horizontal="center", vertical="center")
-    ws.cell(row=r, column=9).number_format = "0%"
-    for col in (10, 11, 12):
+    ws.cell(row=r, column=9).number_format = "0.##"
+    ws.cell(row=r, column=10).number_format = "0.0%"
+    for col in (11, 12, 13):
         ws.cell(row=r, column=col).number_format = "DD/MM/YYYY"
 
+    POIDS_PROJ = f'SUMIF($B${FIRST}:$B${LAST},$B{r},$I${FIRST}:$I${LAST})'
     # A — numérotation automatique
     ws.cell(row=r, column=1, value=f'=IF($C{r}="","",COUNTA($C${FIRST}:$C{r}))')
-    # M — jours restants
-    ws.cell(row=r, column=13, value=(
-        f'=IF(OR($C{r}="",$K{r}="",$H{r}=ST_TERMINE),"",$K{r}-TODAY())'))
-    # N — écart entre réalisation et ETA (négatif = en avance)
-    ws.cell(row=r, column=14, value=f'=IF(OR($L{r}="",$K{r}=""),"",$L{r}-$K{r})')
-    # O — alerte : source unique de la criticité, réutilisée par la couleur de l'ETA
-    ws.cell(row=r, column=15, value=(
-        f'=IF($C{r}="","",IF($H{r}=ST_TERMINE,AL_TERMINE,IF($K{r}="","",'
-        f'IF($K{r}<TODAY(),AL_RETARD,'
+    # J — part que cette tâche représente dans son projet
+    ws.cell(row=r, column=10, value=(
+        f'=IF(OR($C{r}="",$B{r}=""),"",IF({POIDS_PROJ}=0,"",$I{r}/{POIDS_PROJ}))'))
+    # N — jours restants
+    ws.cell(row=r, column=14, value=(
+        f'=IF(OR($C{r}="",$L{r}="",$H{r}=ST_TERMINE),"",$L{r}-TODAY())'))
+    # O — écart entre réalisation et ETA (négatif = en avance)
+    ws.cell(row=r, column=15, value=f'=IF(OR($M{r}="",$L{r}=""),"",$M{r}-$L{r})')
+    # P — alerte : source unique de la criticité, réutilisée par la couleur de l'ETA
+    ws.cell(row=r, column=16, value=(
+        f'=IF($C{r}="","",IF($H{r}=ST_TERMINE,AL_TERMINE,IF($L{r}="","",'
+        f'IF($L{r}<TODAY(),AL_RETARD,'
         f'IF({ratio(r)}<=SEUIL_CRITIQUE,AL_CRITIQUE,'
         f'IF({ratio(r)}<=SEUIL_VIGILANCE,AL_VIGIL,AL_OK))))))'))
-    # Q — rang de première occurrence du projet (alimente la liste du tableau de bord)
-    ws.cell(row=r, column=17, value=(
-        f'=IF($B{r}="","",IF(COUNTIF($B${FIRST}:$B{r},$B{r})=1,MAX($Q${HR}:$Q{r-1})+1,""))'))
-    for col in (1, 13, 14, 15, 17):
+    # R — rang de première occurrence du projet (alimente la liste du tableau de bord)
+    ws.cell(row=r, column=18, value=(
+        f'=IF($B{r}="","",IF(COUNTIF($B${FIRST}:$B{r},$B{r})=1,MAX($R${HR}:$R{r-1})+1,""))'))
+    for col in (1, 10, 14, 15, 16, 18):
         c = ws.cell(row=r, column=col)
         c.font = F(10, True); c.fill = fill(band); c.border = BORDER
         c.alignment = Alignment(horizontal="center", vertical="center")
-    ws.cell(row=r, column=13).number_format = "0"
-    ws.cell(row=r, column=14).number_format = "+0;-0;0"
+    ws.cell(row=r, column=10).number_format = "0.0%"
+    ws.cell(row=r, column=14).number_format = "0"
+    ws.cell(row=r, column=15).number_format = "+0;-0;0"
     ws.row_dimensions[r].height = 28 if reel else 20
 
 # le fichier de suivi lui-même est livré
 row_suivi = FIRST + [t[0] for t in T].index("Fichier de suivi de projet")
 ws.cell(row=row_suivi, column=8, value=STATUTS[3][0])
-ws.cell(row=row_suivi, column=9, value=1)
-ws.cell(row=row_suivi, column=10, value=D(2026, 8, 23))
-ws.cell(row=row_suivi, column=12, value=D(2026, 8, 23))
-ws.cell(row=row_suivi, column=16, value="Livré. À tenir à jour à chaque point d'avancement.")
+ws.cell(row=row_suivi, column=11, value=D(2026, 8, 23))
+ws.cell(row=row_suivi, column=13, value=D(2026, 8, 23))
+ws.cell(row=row_suivi, column=17, value="Livré. À tenir à jour à chaque point d'avancement.")
 
 for i, w in enumerate(WIDTHS, start=1):
     ws.column_dimensions[get_column_letter(i)].width = w
-ws.column_dimensions["Q"].hidden = True
+ws.column_dimensions["R"].hidden = True
 ws.freeze_panes = f"C{FIRST}"
-ws.auto_filter.ref = f"A{HR}:P{LAST}"
+ws.auto_filter.ref = f"A{HR}:Q{LAST}"
 
-ws.cell(row=HR, column=11).comment = Comment(
+ws.cell(row=HR, column=12).comment = Comment(
     "ETA = date d'échéance cible. Les dates pré-remplies sont une proposition de planning "
     "construite à partir de la seule liste de tâches fournie ; elles ne proviennent d'aucune "
     "source externe et sont à valider.", "Suivi projets", height=110, width=300)
-ws.cell(row=HR, column=12).comment = Comment(
+ws.cell(row=HR, column=13).comment = Comment(
     "Date effective d'achèvement. Son écart avec l'ETA alimente l'indicateur de ponctualité "
     "du tableau de bord.", "Suivi projets", height=80, width=280)
-ws.cell(row=HR, column=17).comment = Comment(
+ws.cell(row=HR, column=9).comment = Comment(
+    "Poids de la tâche dans son projet. Laissé à 1, toutes les tâches d'un projet pèsent pareil : "
+    "3 tâches donnent 33,3 % chacune. Mettre 2 ou 3 pour une tâche plus lourde. "
+    "Seules les tâches au statut Terminé alimentent l'avancement du projet.",
+    "Suivi projets", height=120, width=300)
+ws.cell(row=HR, column=18).comment = Comment(
     "Colonne technique masquée : numérote la première occurrence de chaque projet et alimente "
     "la liste automatique du tableau de bord. Ne pas modifier.", "Suivi projets", height=90, width=280)
 
@@ -315,34 +329,39 @@ for nom, bg, fg in [("PR_HAUTE", C_ROUGE, C_ROUGE_TXT), ("PR_MOYENNE", C_JAUNE, 
 for nom, bg, fg in [("AL_RETARD", C_ROUGE, C_ROUGE_TXT), ("AL_CRITIQUE", C_ROUGE, C_ROUGE_TXT),
                     ("AL_VIGIL", C_ORANGE, C_ORANGE_TXT), ("AL_OK", C_VERT, C_VERT_TXT),
                     ("AL_TERMINE", C_GRIS, C_GRIS_TXT)]:
-    for col in ("K", "O"):
+    for col in ("L", "P"):
         ws.conditional_formatting.add(RNG(col), FormulaRule(
             formula=[f'$O{FIRST}={nom}'], fill=fill(bg), font=F(10, True, col=fg)))
 # écart de délai : vert si livré à l'heure ou en avance, rouge sinon
-ws.conditional_formatting.add(RNG("N"), FormulaRule(
-    formula=[f'AND($N{FIRST}<>"",$N{FIRST}<=0)'], fill=fill(C_VERT), font=F(10, True, col=C_VERT_TXT)))
-ws.conditional_formatting.add(RNG("N"), FormulaRule(
-    formula=[f'AND($N{FIRST}<>"",$N{FIRST}>0)'], fill=fill(C_ROUGE), font=F(10, True, col=C_ROUGE_TXT)))
-ws.conditional_formatting.add(RNG("I"), DataBarRule(
-    start_type="num", start_value=0, end_type="num", end_value=1,
-    color="9DC3E6", showValue=True, minLength=None, maxLength=None))
+ws.conditional_formatting.add(RNG("O"), FormulaRule(
+    formula=[f'AND($O{FIRST}<>"",$O{FIRST}<=0)'], fill=fill(C_VERT), font=F(10, True, col=C_VERT_TXT)))
+ws.conditional_formatting.add(RNG("O"), FormulaRule(
+    formula=[f'AND($O{FIRST}<>"",$O{FIRST}>0)'], fill=fill(C_ROUGE), font=F(10, True, col=C_ROUGE_TXT)))
+# la tâche terminée : sa part est acquise pour le projet
+ws.conditional_formatting.add(RNG("J"), FormulaRule(
+    formula=[f'AND($J{FIRST}<>"",$H{FIRST}=ST_TERMINE)'], fill=fill(C_VERT), font=F(10, True, col=C_VERT_TXT)))
 
 dv_s = DataValidation(type="list", formula1="=STATUTS", allow_blank=True)
 dv_p = DataValidation(type="list", formula1="=PRIORITES", allow_blank=True)
-dv_pct = DataValidation(type="decimal", operator="between", formula1="0", formula2="1",
-                        allow_blank=True, showErrorMessage=True, errorTitle="Valeur invalide",
-                        error="Saisir un taux compris entre 0 % et 100 %.")
-for d in (dv_s, dv_p, dv_pct):
+dv_poids = DataValidation(type="decimal", operator="greaterThan", formula1="0",
+                          allow_blank=True, showErrorMessage=True, errorTitle="Poids invalide",
+                          error="Le poids d'une tâche doit être un nombre strictement positif. "
+                                "Laisser 1 pour que toutes les tâches du projet pèsent pareil.")
+for d in (dv_s, dv_p, dv_poids):
     ws.add_data_validation(d)
-dv_s.add(RNG("H")); dv_p.add(RNG("G")); dv_pct.add(RNG("I"))
+dv_s.add(RNG("H")); dv_p.add(RNG("G")); dv_poids.add(RNG("I"))
 
 # ================================================================ 2. TABLEAU DE BORD
 db = wb.create_sheet("Tableau de bord", 0)
 db.sheet_view.showGridLines = False
-SB, SK, SH_, SI, SG, SO, SL, SN = (f"{SH}!$B${FIRST}:$B${LAST}", f"{SH}!$K${FIRST}:$K${LAST}",
-    f"{SH}!$H${FIRST}:$H${LAST}", f"{SH}!$I${FIRST}:$I${LAST}", f"{SH}!$G${FIRST}:$G${LAST}",
-    f"{SH}!$O${FIRST}:$O${LAST}", f"{SH}!$L${FIRST}:$L${LAST}", f"{SH}!$N${FIRST}:$N${LAST}")
-SC = f"{SH}!$C${FIRST}:$C${LAST}"
+def RG(col): return f"{SH}!${col}${FIRST}:${col}${LAST}"
+SB, SC, SG, SH_ = RG("B"), RG("C"), RG("G"), RG("H")   # projet, tâche, priorité, statut
+SPD, SETA       = RG("I"), RG("L")                     # poids, ETA
+SREA, SECART    = RG("M"), RG("O")                     # date de réalisation, écart de délai
+SAL             = RG("P")                              # alerte
+# avancement = poids des tâches terminées / poids total, à l'échelle demandée
+POIDS_TOT  = f'SUMIFS({SPD},{SB},"<>")'
+POIDS_FAIT = f'SUMIFS({SPD},{SB},"<>",{SH_},ST_TERMINE)'
 
 db["B2"] = "TABLEAU DE BORD — PORTEFEUILLE PROJETS AGL"
 db["B2"].font = Font(name=FONT, size=18, bold=True, color=C_TITRE)
@@ -353,14 +372,14 @@ KPI = [
     ("Tâches suivies",     f"=COUNTA({SC})", "0", C_KPI),
     ("Terminées",          f"=COUNTIF({SH_},ST_TERMINE)", "0", C_VERT),
     ("En cours",           f"=COUNTIF({SH_},ST_ENCOURS)", "0", C_BLEU),
-    ("En retard",          f"=COUNTIF({SO},AL_RETARD)", "0", C_ROUGE),
-    ("Critiques",          f"=COUNTIF({SO},AL_CRITIQUE)", "0", C_ROUGE),
-    ("Ponctualité",        (f'=IF(COUNTIFS({SH_},ST_TERMINE,{SL},"<>")=0,"—",'
-                            f'COUNTIFS({SH_},ST_TERMINE,{SL},"<>",{SN},"<=0")'
-                            f'/COUNTIFS({SH_},ST_TERMINE,{SL},"<>"))'), "0%", C_KPI),
-    ("Avancement global",  f"=IF(COUNTA({SC})=0,0,SUM({SI})/COUNTA({SC}))", "0%", C_VERT),
-    ("Prochaine échéance", (f'=IF(COUNTIFS({SB},"<>",{SH_},"<>"&ST_TERMINE,{SK},"<>")=0,"—",'
-                            f'_xlfn.MINIFS({SK},{SB},"<>",{SH_},"<>"&ST_TERMINE,{SK},"<>"))'),
+    ("En retard",          f"=COUNTIF({SAL},AL_RETARD)", "0", C_ROUGE),
+    ("Critiques",          f"=COUNTIF({SAL},AL_CRITIQUE)", "0", C_ROUGE),
+    ("Ponctualité",        (f'=IF(COUNTIFS({SH_},ST_TERMINE,{SREA},"<>")=0,"—",'
+                            f'COUNTIFS({SH_},ST_TERMINE,{SREA},"<>",{SECART},"<=0")'
+                            f'/COUNTIFS({SH_},ST_TERMINE,{SREA},"<>"))'), "0%", C_KPI),
+    ("Avancement global",  f"=IF({POIDS_TOT}=0,0,{POIDS_FAIT}/{POIDS_TOT})", "0%", C_VERT),
+    ("Prochaine échéance", (f'=IF(COUNTIFS({SB},"<>",{SH_},"<>"&ST_TERMINE,{SETA},"<>")=0,"—",'
+                            f'_xlfn.MINIFS({SETA},{SB},"<>",{SH_},"<>"&ST_TERMINE,{SETA},"<>"))'),
                            "DD/MM/YYYY", C_KPI),
 ]
 lab = db.cell(row=5, column=2, value="INDICATEURS CLÉS")
@@ -400,7 +419,7 @@ db.row_dimensions[HR2].height = 30
 
 P1 = HR2 + 1
 PL = P1 + NB_PROJ_DB - 1
-SQ = f"{SH}!$Q${FIRST}:$Q${LAST}"
+SQ = RG("R")   # rangs de première occurrence des projets
 for n in range(NB_PROJ_DB):
     r = P1 + n
     band = C_BAND if n % 2 else C_WHITE
@@ -409,12 +428,14 @@ for n in range(NB_PROJ_DB):
     db.cell(row=r, column=3, value=f'=IF({k}="","",COUNTIF({SB},{k}))')
     db.cell(row=r, column=4, value=f'=IF({k}="","",COUNTIFS({SB},{k},{SH_},ST_TERMINE))')
     db.cell(row=r, column=5, value=f'=IF({k}="","",COUNTIFS({SB},{k},{SH_},ST_ENCOURS))')
-    db.cell(row=r, column=6, value=f'=IF({k}="","",COUNTIFS({SB},{k},{SO},AL_RETARD))')
-    db.cell(row=r, column=7, value=f'=IF({k}="","",COUNTIFS({SB},{k},{SO},AL_CRITIQUE))')
-    db.cell(row=r, column=8, value=f'=IF({k}="","",IF($C{r}=0,0,SUMIF({SB},{k},{SI})/$C{r}))')
+    db.cell(row=r, column=6, value=f'=IF({k}="","",COUNTIFS({SB},{k},{SAL},AL_RETARD))')
+    db.cell(row=r, column=7, value=f'=IF({k}="","",COUNTIFS({SB},{k},{SAL},AL_CRITIQUE))')
+    db.cell(row=r, column=8, value=(
+        f'=IF({k}="","",IF(SUMIF({SB},{k},{SPD})=0,0,'
+        f'SUMIFS({SPD},{SB},{k},{SH_},ST_TERMINE)/SUMIF({SB},{k},{SPD})))'))
     db.cell(row=r, column=9, value=(
-        f'=IF({k}="","",IF(COUNTIFS({SB},{k},{SH_},"<>"&ST_TERMINE,{SK},"<>")=0,"—",'
-        f'_xlfn.MINIFS({SK},{SB},{k},{SH_},"<>"&ST_TERMINE,{SK},"<>")))'))
+        f'=IF({k}="","",IF(COUNTIFS({SB},{k},{SH_},"<>"&ST_TERMINE,{SETA},"<>")=0,"—",'
+        f'_xlfn.MINIFS({SETA},{SB},{k},{SH_},"<>"&ST_TERMINE,{SETA},"<>")))'))
     db.cell(row=r, column=10, value=(
         f'=IF({k}="","",IF($H{r}>=1,ST_TERMINE,IF($F{r}>0,AL_RETARD,'
         f'IF($H{r}=0,ST_NON_DEM,ST_ENCOURS))))'))
@@ -454,7 +475,7 @@ for i, (lab_, bg, fg) in enumerate([(PRIORITES[0][0], C_ROUGE, C_ROUGE_TXT),
     db.cell(row=r, column=3, value=f"=COUNTIF({SG},{nom})")
     db.cell(row=r, column=4, value=f'=IF(COUNTA({SC})=0,0,$C{r}/COUNTA({SC}))').number_format = "0%"
     db.cell(row=r, column=5, value=f"=COUNTIFS({SG},{nom},{SH_},ST_TERMINE)")
-    db.cell(row=r, column=6, value=f"=COUNTIFS({SG},{nom},{SO},AL_RETARD)")
+    db.cell(row=r, column=6, value=f"=COUNTIFS({SG},{nom},{SAL},AL_RETARD)")
     for cc in range(2, 7):
         c = db.cell(row=r, column=cc)
         c.font = F(10); c.fill = fill(C_WHITE); c.border = BORDER
@@ -473,8 +494,17 @@ r = R_GUIDE
 titre(pm, r, "5. GUIDE D'UTILISATION"); r += 1
 GUIDE = [
  ("Où saisir", "Dans l'onglet Suivi des tâches, seules les cellules à fond jaune sont à renseigner : "
-               "Statut, % Avancement, Date de début, ETA, Date de réalisation, Commentaires. "
-               "Tout le reste est calculé."),
+               "Statut, Poids, Date de début, ETA, Date de réalisation, Commentaires. "
+               "Tout le reste est calculé, à commencer par les pourcentages d'avancement."),
+ ("Avancement d'un projet", "Il ne se saisit pas, il se déduit. Un projet avance de la part des tâches "
+                            "qu'il a terminées : somme des poids des tâches au statut Terminé, divisée "
+                            "par la somme des poids de toutes ses tâches. Trois tâches de poids égal "
+                            "donnent 33,3 %, puis 66,7 %, puis 100 %. Une tâche En cours ou En attente "
+                            "compte pour zéro tant qu'elle n'est pas passée à Terminé."),
+ ("Poids d'une tâche", "Laissé à 1, toutes les tâches d'un projet pèsent pareil. Mettre 2 ou 3 sur une "
+                       "tâche nettement plus lourde : elle prendra une part proportionnellement plus "
+                       "grande de l'avancement. La colonne « Part du projet » affiche la répartition "
+                       "obtenue, et passe au vert dès que la tâche est terminée."),
  ("Ajouter une tâche", f"Les lignes {LAST_REEL + 1} à {LAST} sont vides mais déjà équipées : listes déroulantes, "
                        "contrôles de saisie, formules et couleurs. Saisir simplement sur la première ligne libre, "
                        "sans insérer de ligne."),
@@ -493,8 +523,10 @@ GUIDE = [
                  "Elle ne se calcule que si la date de réalisation est renseignée."),
  ("Écart délai", "Date de réalisation moins ETA, en jours. Négatif ou nul, la tâche est dans les temps ; "
                  "positif, elle est livrée en retard."),
- ("Avancement global", "Moyenne des taux d'accomplissement de toutes les tâches saisies, chacune pesant autant."),
- ("Colonne masquée", "La colonne Q du suivi numérote la première occurrence de chaque projet. Elle alimente la "
+ ("Avancement global", "Même règle à l'échelle du portefeuille : poids de toutes les tâches terminées "
+                       "divisé par le poids total. Un projet de six tâches y pèse donc plus qu'un projet "
+                       "d'une seule, ce qui reflète la charge réelle plutôt que le nombre de projets."),
+ ("Colonne masquée", "La colonne R du suivi numérote la première occurrence de chaque projet. Elle alimente la "
                      "liste automatique du tableau de bord : la laisser telle quelle."),
 ]
 for a, b in GUIDE:
@@ -515,7 +547,7 @@ for bg, fg, lab_ in [(C_JAUNE, C_JAUNE_TXT, "Cellule à saisir"),
                      (C_GRIS, C_GRIS_TXT, "Non démarré / tâche terminée (décompte éteint)"),
                      (C_BLEU, C_BLEU_TXT, "En cours"),
                      (C_ORANGE, C_ORANGE_TXT, "En attente, ou ETA en zone de vigilance"),
-                     (C_VERT, C_VERT_TXT, "Terminé, ETA confortable, priorité basse, livré à l'heure"),
+                     (C_VERT, C_VERT_TXT, "Terminé, part acquise, ETA confortable, priorité basse, livré à l'heure"),
                      (C_ROUGE, C_ROUGE_TXT, "En retard, ETA critique, priorité haute, livré en retard")]:
     ca = pm.cell(row=r, column=2, value=""); ca.fill = fill(bg); ca.border = BORDER
     cb = pm.cell(row=r, column=3, value=lab_)
@@ -535,7 +567,9 @@ for a, b in [
  ("Priorités", "Proposées d'après la nature de chaque tâche : engagement externe ou blocage aval = Haute. À arbitrer."),
  ("Dates de début", "Non renseignées à la livraison. Tant qu'elles restent vides, la couleur de l'ETA "
                     "s'appuie sur la fenêtre par défaut plutôt que sur la durée réelle."),
- ("Statuts initiaux", "Tous à « Non démarré » / 0 %, sauf « Fichier de suivi de projet », livré à 100 %."),
+ ("Statuts initiaux", "Tous à « Non démarré », sauf « Fichier de suivi de projet », passé à Terminé."),
+ ("Poids initiaux", "Tous à 1, y compris sur les lignes de réserve : à la livraison, les tâches d'un même "
+                    "projet pèsent toutes pareil. À ajuster si l'écart de charge le justifie."),
  ("Responsable", f"« {PILOTE} » par défaut sur toutes les lignes ; à modifier en cas de délégation."),
 ]:
     ca = pm.cell(row=r, column=2, value=a); cb = pm.cell(row=r, column=3, value=b)

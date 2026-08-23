@@ -20,8 +20,24 @@ répartition par priorité.
 
 **Suivi des tâches** — 38 tâches renseignées, suivies de 100 lignes de réserve
 déjà équipées (listes déroulantes, contrôles de saisie, formules, couleurs).
-Colonnes calculées : ID, Jours restants, Écart délai, Alerte, plus une colonne
-technique masquée qui numérote les projets.
+Colonnes calculées : ID, Part du projet, Jours restants, Écart délai, Alerte,
+plus une colonne technique masquée qui numérote les projets.
+
+## Avancement : calculé, jamais saisi
+
+Aucun pourcentage ne se saisit. Une tâche porte un **poids**, pré-rempli à 1, et
+un projet avance de la part des tâches qu'il a terminées :
+
+```
+% du projet = Σ poids des tâches au statut Terminé  ÷  Σ poids de toutes ses tâches
+```
+
+Trois tâches de poids égal donnent 33,3 %, puis 66,7 %, puis 100 %. Une tâche
+pesée 3 face à deux tâches pesées 1 vaut 60 % du projet à elle seule. Les statuts
+En cours et En attente comptent pour zéro tant que la tâche n'est pas Terminé.
+
+Le portefeuille suit la même règle sur l'ensemble des tâches, si bien qu'un projet
+de six tâches y pèse davantage qu'un projet d'une seule.
 
 **Paramètres** — les seuils et les libellés qui pilotent tout le classeur, suivis
 du guide d'utilisation, du code couleur et des hypothèses.

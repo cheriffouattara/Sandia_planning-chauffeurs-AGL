@@ -40,6 +40,9 @@ structure, jamais à mettre à jour les données.
 
 - Aucun seuil ni libellé codé en dur dans une formule : tout passe par une
   cellule nommée de l'onglet Paramètres.
+- Aucun pourcentage d'avancement ne se saisit. Il se déduit des tâches terminées,
+  pondérées par la colonne Poids. Ne jamais réintroduire de % en saisie sur une
+  tâche : c'est la porte ouverte aux contradictions avec le statut.
 - La mise en forme conditionnelle utilise des règles de type formule pointant
   vers ces mêmes cellules nommées, jamais des comparaisons littérales.
 - Les plages de calcul couvrent les lignes de réserve, pour qu'ajouter une tâche
