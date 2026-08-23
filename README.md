@@ -20,8 +20,8 @@ répartition par priorité.
 
 **Suivi des tâches** — 38 tâches renseignées, suivies de 100 lignes de réserve
 déjà équipées (listes déroulantes, contrôles de saisie, formules, couleurs).
-Colonnes calculées : ID, Part du projet, Jours restants, Écart délai, Alerte,
-plus une colonne technique masquée qui numérote les projets.
+Colonnes calculées : ID, % Avancement projet, Jours restants, Écart délai,
+Alerte, plus une colonne technique masquée qui numérote les projets.
 
 ## Avancement : calculé, jamais saisi
 
@@ -35,6 +35,11 @@ un projet avance de la part des tâches qu'il a terminées :
 Trois tâches de poids égal donnent 33,3 %, puis 66,7 %, puis 100 %. Une tâche
 pesée 3 face à deux tâches pesées 1 vaut 60 % du projet à elle seule. Les statuts
 En cours et En attente comptent pour zéro tant que la tâche n'est pas Terminé.
+
+Ce pourcentage est celui du **projet**, jamais celui de la tâche. La colonne
+« % Avancement projet » le rappelle sur chaque ligne de tâche, jauge à l'appui :
+les trois lignes de Plateforme Renault affichent toutes 33,3 % dès qu'une de
+leurs tâches est terminée. Rien n'est à additionner de tête.
 
 Le portefeuille suit la même règle sur l'ensemble des tâches, si bien qu'un projet
 de six tâches y pèse davantage qu'un projet d'une seule.

@@ -206,9 +206,9 @@ ws.sheet_view.showGridLines = False
 # H Statut | I Poids | J Part du projet | K Début | L ETA | M Réalisation
 # N Jours restants | O Écart délai | P Alerte | Q Commentaires | R Rang projet (masquée)
 HEADERS = ["ID","Projet","Tâche","Livrable attendu","Responsable","Interlocuteur","Priorité",
-           "Statut","Poids","Part du projet","Date de début","ETA (échéance)","Date de réalisation",
+           "Statut","Poids","% Avancement projet","Date de début","ETA (échéance)","Date de réalisation",
            "Jours restants","Écart délai (j)","Alerte","Commentaires","Rang projet"]
-WIDTHS  = [6,28,48,36,13,18,12,15,9,13,13,14,15,13,13,17,30,11]
+WIDTHS  = [6,28,48,36,13,18,12,15,9,17,13,14,15,13,13,17,30,11]
 COL_SAISIE = (8, 9, 11, 12, 13, 17)   # Statut, Poids, Début, ETA, Réalisation, Commentaires
 WRAP       = (3, 4, 6)
 NCOL       = 18
@@ -256,12 +256,14 @@ for n in range(LAST - FIRST + 1):
     for col in (11, 12, 13):
         ws.cell(row=r, column=col).number_format = "DD/MM/YYYY"
 
-    POIDS_PROJ = f'SUMIF($B${FIRST}:$B${LAST},$B{r},$I${FIRST}:$I${LAST})'
+    POIDS_PROJ  = f'SUMIF($B${FIRST}:$B${LAST},$B{r},$I${FIRST}:$I${LAST})'
+    POIDS_FINI  = (f'SUMIFS($I${FIRST}:$I${LAST},$B${FIRST}:$B${LAST},$B{r},'
+                   f'$H${FIRST}:$H${LAST},ST_TERMINE)')
     # A — numérotation automatique
     ws.cell(row=r, column=1, value=f'=IF($C{r}="","",COUNTA($C${FIRST}:$C{r}))')
-    # J — part que cette tâche représente dans son projet
+    # J — avancement du PROJET auquel la tâche appartient, rappelé sur chaque ligne
     ws.cell(row=r, column=10, value=(
-        f'=IF(OR($C{r}="",$B{r}=""),"",IF({POIDS_PROJ}=0,"",$I{r}/{POIDS_PROJ}))'))
+        f'=IF(OR($C{r}="",$B{r}=""),"",IF({POIDS_PROJ}=0,"",{POIDS_FINI}/{POIDS_PROJ}))'))
     # N — jours restants
     ws.cell(row=r, column=14, value=(
         f'=IF(OR($C{r}="",$L{r}="",$H{r}=ST_TERMINE),"",$L{r}-TODAY())'))
@@ -305,6 +307,10 @@ ws.cell(row=HR, column=12).comment = Comment(
 ws.cell(row=HR, column=13).comment = Comment(
     "Date effective d'achèvement. Son écart avec l'ETA alimente l'indicateur de ponctualité "
     "du tableau de bord.", "Suivi projets", height=80, width=280)
+ws.cell(row=HR, column=10).comment = Comment(
+    "Avancement du projet auquel appartient la tâche, rappelé sur chacune de ses lignes. "
+    "Calculé : poids des tâches terminées du projet, divisé par le poids total du projet. "
+    "Rien à saisir ici.", "Suivi projets", height=100, width=300)
 ws.cell(row=HR, column=9).comment = Comment(
     "Poids de la tâche dans son projet. Laissé à 1, toutes les tâches d'un projet pèsent pareil : "
     "3 tâches donnent 33,3 % chacune. Mettre 2 ou 3 pour une tâche plus lourde. "
@@ -337,9 +343,10 @@ ws.conditional_formatting.add(RNG("O"), FormulaRule(
     formula=[f'AND($O{FIRST}<>"",$O{FIRST}<=0)'], fill=fill(C_VERT), font=F(10, True, col=C_VERT_TXT)))
 ws.conditional_formatting.add(RNG("O"), FormulaRule(
     formula=[f'AND($O{FIRST}<>"",$O{FIRST}>0)'], fill=fill(C_ROUGE), font=F(10, True, col=C_ROUGE_TXT)))
-# la tâche terminée : sa part est acquise pour le projet
-ws.conditional_formatting.add(RNG("J"), FormulaRule(
-    formula=[f'AND($J{FIRST}<>"",$H{FIRST}=ST_TERMINE)'], fill=fill(C_VERT), font=F(10, True, col=C_VERT_TXT)))
+# jauge d'avancement du projet, rappelée sur chaque ligne de tâche
+ws.conditional_formatting.add(RNG("J"), DataBarRule(
+    start_type="num", start_value=0, end_type="num", end_value=1,
+    color="A9D08E", showValue=True, minLength=None, maxLength=None))
 
 dv_s = DataValidation(type="list", formula1="=STATUTS", allow_blank=True)
 dv_p = DataValidation(type="list", formula1="=PRIORITES", allow_blank=True)
@@ -495,16 +502,18 @@ titre(pm, r, "5. GUIDE D'UTILISATION"); r += 1
 GUIDE = [
  ("Où saisir", "Dans l'onglet Suivi des tâches, seules les cellules à fond jaune sont à renseigner : "
                "Statut, Poids, Date de début, ETA, Date de réalisation, Commentaires. "
-               "Tout le reste est calculé, à commencer par les pourcentages d'avancement."),
+               "Tout le reste est calculé, l'avancement en premier lieu."),
  ("Avancement d'un projet", "Il ne se saisit pas, il se déduit. Un projet avance de la part des tâches "
                             "qu'il a terminées : somme des poids des tâches au statut Terminé, divisée "
                             "par la somme des poids de toutes ses tâches. Trois tâches de poids égal "
                             "donnent 33,3 %, puis 66,7 %, puis 100 %. Une tâche En cours ou En attente "
                             "compte pour zéro tant qu'elle n'est pas passée à Terminé."),
  ("Poids d'une tâche", "Laissé à 1, toutes les tâches d'un projet pèsent pareil. Mettre 2 ou 3 sur une "
-                       "tâche nettement plus lourde : elle prendra une part proportionnellement plus "
-                       "grande de l'avancement. La colonne « Part du projet » affiche la répartition "
-                       "obtenue, et passe au vert dès que la tâche est terminée."),
+                       "tâche nettement plus lourde : elle comptera proportionnellement plus dans "
+                       "l'avancement de son projet."),
+ ("Colonne « % Avancement projet »", "Elle affiche l'avancement du PROJET, pas celui de la ligne, et "
+                       "le rappelle sur chacune de ses tâches. Une jauge verte accompagne la valeur. "
+                       "Rien à additionner de tête : le chiffre lu est celui du projet."),
  ("Ajouter une tâche", f"Les lignes {LAST_REEL + 1} à {LAST} sont vides mais déjà équipées : listes déroulantes, "
                        "contrôles de saisie, formules et couleurs. Saisir simplement sur la première ligne libre, "
                        "sans insérer de ligne."),
@@ -547,7 +556,7 @@ for bg, fg, lab_ in [(C_JAUNE, C_JAUNE_TXT, "Cellule à saisir"),
                      (C_GRIS, C_GRIS_TXT, "Non démarré / tâche terminée (décompte éteint)"),
                      (C_BLEU, C_BLEU_TXT, "En cours"),
                      (C_ORANGE, C_ORANGE_TXT, "En attente, ou ETA en zone de vigilance"),
-                     (C_VERT, C_VERT_TXT, "Terminé, part acquise, ETA confortable, priorité basse, livré à l'heure"),
+                     (C_VERT, C_VERT_TXT, "Terminé, ETA confortable, priorité basse, livré à l'heure"),
                      (C_ROUGE, C_ROUGE_TXT, "En retard, ETA critique, priorité haute, livré en retard")]:
     ca = pm.cell(row=r, column=2, value=""); ca.fill = fill(bg); ca.border = BORDER
     cb = pm.cell(row=r, column=3, value=lab_)
