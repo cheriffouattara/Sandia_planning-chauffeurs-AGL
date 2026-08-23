@@ -15,37 +15,35 @@ Cheriff / Sandia sur ce compte partagé.
 Trois onglets.
 
 **Tableau de bord** — entièrement automatique. Huit indicateurs de portefeuille,
-avancement par projet sur une liste qui se construit seule à partir des saisies,
-répartition par priorité.
+avancement par tâche principale sur une liste qui se construit seule à partir
+des saisies, répartition par priorité.
 
-**Suivi des tâches** — 38 tâches renseignées, suivies de 100 lignes de réserve
-déjà équipées (listes déroulantes, contrôles de saisie, formules, couleurs).
-Colonnes calculées : ID, % Avancement projet, Jours restants, Écart délai,
-Alerte, plus une colonne technique masquée qui numérote les projets.
+**Suivi des tâches** — 38 sous-tâches réparties sur 19 tâches principales,
+suivies de 100 lignes de réserve déjà équipées (listes déroulantes, contrôles de
+saisie, formules, couleurs). Colonnes calculées : ID, % Avancement tâche
+principale, Jours restants, Écart délai, Alerte, plus une colonne technique
+masquée qui numérote les tâches principales.
 
 ## Avancement : calculé, jamais saisi
 
-Aucun pourcentage ne se saisit. Une tâche porte un **poids**, pré-rempli à 1, et
-un projet avance de la part des tâches qu'il a terminées :
+Le classeur raisonne à deux niveaux. Une **tâche principale** se divise en
+**sous-tâches**, une ligne du suivi valant une sous-tâche.
+
+Une sous-tâche vaut 100 % au statut Terminé, 0 % pour tout autre statut,
+« En cours » et « En attente » compris. Les sous-tâches d'une même tâche
+principale pèsent toutes pareil :
 
 ```
-% du projet = Σ poids des tâches au statut Terminé  ÷  Σ poids de toutes ses tâches
+% de la tâche principale = sous-tâches terminées ÷ nombre total de sous-tâches
 ```
 
-Trois tâches de poids égal donnent 33,3 %, puis 66,7 %, puis 100 %. Une tâche
-pesée 3 face à deux tâches pesées 1 vaut 60 % du projet à elle seule. Les statuts
-En cours et En attente comptent pour zéro tant que la tâche n'est pas Terminé.
+Quatre sous-tâches dont deux terminées donnent 50 %. Trois sous-tâches dont une
+terminée donnent 33,3 %. Ajouter une cinquième sous-tâche à une tâche qui en
+comptait quatre fait passer chacune de 25 % à 20 %, sans aucune saisie.
 
-Ce pourcentage est celui du **projet**, jamais celui de la tâche. La colonne
-« % Avancement projet » le rappelle sur chaque ligne de tâche, jauge à l'appui :
-les trois lignes de Plateforme Renault affichent toutes 33,3 % dès qu'une de
-leurs tâches est terminée. Rien n'est à additionner de tête.
-
-Le portefeuille suit la même règle sur l'ensemble des tâches, si bien qu'un projet
-de six tâches y pèse davantage qu'un projet d'une seule.
-
-**Paramètres** — les seuils et les libellés qui pilotent tout le classeur, suivis
-du guide d'utilisation, du code couleur et des hypothèses.
+Ce taux s'affiche sur chaque ligne de la tâche principale, jauge à l'appui, et
+au tableau de bord. Le portefeuille suit la même règle sur l'ensemble des
+sous-tâches.
 
 ## Ce qui est paramétrable
 
@@ -75,11 +73,12 @@ Vert au-dessus du seuil de vigilance, orange entre les deux seuils, rouge au seu
 critique ou en dessous, ETA dépassée comprise. Sans date de début, la durée
 présumée vaut deux fois `SEUIL_FENETRE_J`.
 
-## Ajouter une tâche ou un projet
+## Ajouter une sous-tâche ou une tâche principale
 
-Saisir sur la première ligne libre de la réserve, sans insérer de ligne. Un nom de
-projet inédit fait apparaître le projet au tableau de bord tout seul. Au-delà de
-138 tâches ou de 30 projets, il faut étendre les plages dans le script.
+Saisir sur la première ligne libre de la réserve, sans insérer de ligne. Un nom
+de tâche principale inédit la fait apparaître au tableau de bord tout seul.
+Au-delà de 138 sous-tâches ou de 30 tâches principales, il faut étendre les
+plages dans le script.
 
 ## Régénérer le classeur
 
@@ -94,9 +93,11 @@ structure, jamais à mettre à jour les données.
 
 ## Hypothèses
 
-- Projets et tâches repris intégralement de la liste fournie, sans ajout de périmètre.
+- Tâches principales et sous-tâches reprises intégralement de la liste fournie,
+  sans ajout de périmètre.
 - Les dates ETA sont une proposition : aucune date n'avait été communiquée.
 - Les priorités sont proposées d'après la nature de chaque tâche.
 - Les dates de début ne sont pas renseignées ; tant qu'elles restent vides, la
   couleur de l'ETA s'appuie sur la fenêtre par défaut.
 - Tous les statuts sont à « Non démarré », sauf « Fichier de suivi de projet ».
+- Aucune pondération : toutes les sous-tâches d'une même tâche principale pèsent pareil.
