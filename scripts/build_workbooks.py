@@ -549,9 +549,9 @@ for r in range(P, F + 1):
     ws_aff["F%d" % r] = ('=IF($D{r}="","",IFERROR(INDEX(PARC_CAMIONS!$C${p}:$C${f},'
                          'MATCH($D{r},PARC_CAMIONS!$A${p}:$A${f},0)),"Hors parc"))'.format(r=r, p=P, f=F))
 
-dv(ws_aff, 'OFFSET(DEMANDES!$A$4,0,0,MAX(1,COUNTIF(DEMANDES!$A$4:$A%d,"?*")),1)' % F,
+dv(ws_aff, 'OFFSET(DEMANDES!$A$4,0,0,MAX(1,COUNTIF(DEMANDES!$A$4:$A$%d,"?*")),1)' % F,
    "A4:A%d" % F, "N° de demande", "Sélectionnez un n° existant dans la feuille DEMANDES.")
-dv(ws_aff, 'OFFSET(PARC_CAMIONS!$A$4,0,0,MAX(1,COUNTIF(PARC_CAMIONS!$A$4:$A%d,"?*")),1)' % F,
+dv(ws_aff, 'OFFSET(PARC_CAMIONS!$A$4,0,0,MAX(1,COUNTIF(PARC_CAMIONS!$A$4:$A$%d,"?*")),1)' % F,
    "D4:D%d" % F, "Chrono du véhicule",
    "Ce chrono n'est pas au parc AGL. C'est normal pour un véhicule sous-traité : validez pour continuer.",
    style="warning")
