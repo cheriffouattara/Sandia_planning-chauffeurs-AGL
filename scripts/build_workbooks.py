@@ -66,7 +66,7 @@ LIBRE   = Protection(locked=False)
 VERROU  = Protection(locked=True)
 
 PREMIERE_LIGNE = 4          # premiere ligne de donnees
-NB_LIGNES      = 500
+NB_LIGNES      = int(os.environ.get("AGL_NB_LIGNES", "500"))
 DERNIERE_LIGNE = PREMIERE_LIGNE + NB_LIGNES - 1   # 503
 NB_REF         = 100        # lignes des referentiels
 DERNIERE_REF   = PREMIERE_LIGNE + NB_REF - 1      # 103
@@ -737,7 +737,8 @@ wb.properties.title = "AGL - Gestion des demandes de camions"
 wb.properties.creator = "Service Materiel AGL"
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CHEMIN_OUTIL = os.path.join(RACINE, "AGL_Gestion_Demandes_Camions.xlsx")
+CHEMIN_OUTIL = os.path.join(RACINE, os.environ.get("AGL_SORTIE",
+                                                    "AGL_Gestion_Demandes_Camions.xlsx"))
 wb.save(CHEMIN_OUTIL)
 print("Classeur outil ecrit :", CHEMIN_OUTIL)
 
