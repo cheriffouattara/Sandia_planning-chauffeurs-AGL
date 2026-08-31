@@ -2,12 +2,16 @@
 """
 Generateur des classeurs AGL - Gestion des demandes de camions.
 
-Produit deux fichiers :
-  - AGL_Gestion_Demandes_Camions.xlsx      (outil operationnel)
-  - AGL_Guide_Utilisateur.xlsx             (guide utilisateur, classeur separe)
+Produit :
+  - AGL_Gestion_Demandes_Camions.xlsx   (outil operationnel)
+  - AGL_Guide_Utilisateur.xlsx          (guide utilisateur, classeur separe)
 
-Pour faire evoluer la structure, modifier ce script puis relancer
-    python3 scripts/build_workbooks.py
+Version 3 : integration des enseignements de l'application POOL MATERIEL
+(maille shift, couts standards et imputation analytique, validation par le
+manager, motif de non-satisfaction, reception par le demandeur, soupape de
+regularisation, etat justificatif par transporteur).
+
+Relancer avec : python3 scripts/build_workbooks.py
 """
 
 import os
@@ -20,70 +24,54 @@ from openpyxl.chart import BarChart, Reference
 from openpyxl.utils import get_column_letter
 
 # --------------------------------------------------------------------------
-# Charte graphique AGL et couleurs de zones
+# Charte AGL et couleurs de zones
 # --------------------------------------------------------------------------
-BLEU_AGL   = "003057"   # bleu marine dominant
-BLEU_CLAIR = "1B5E8C"
-VERT_AGL   = "78BE20"
-VERT_FONCE = "4A7C1F"
-GRIS_ARDO  = "5A6B7B"
-GRIS_TECH_ENT = "7A8896"
+BLEU_AGL, BLEU_CLAIR = "003057", "1B5E8C"
+VERT_FONCE, GRIS_ARDO, GRIS_TECH_ENT = "4A7C1F", "5A6B7B", "7A8896"
+OCRE_FONCE = "8A6410"
 
-DEM_SAISIE = "E8F1F8"   # zone demandeur, cellule a remplir
-DEM_CALC   = "D3E4EF"   # zone demandeur, cellule calculee
-SM_SAISIE  = "EDF7E0"   # zone service materiel, cellule a remplir
-SM_CALC    = "DCEDC6"   # zone service materiel, cellule calculee
-RES_CALC   = "EEF2F6"   # zone resultats
-TECH_CALC  = "DCE3EA"   # zone technique
-JAUNE_PARAM = "FFF6CC"
-BLANC = "FFFFFF"
-VERT_PALE = "EAF6D9"
-ROUGE_PALE = "FBE3E3"
-ORANGE_PALE = "FDF0DA"
-GRIS_BORD = "B8C4CF"
+DEM_SAISIE, DEM_CALC = "E8F1F8", "D3E4EF"
+SM_SAISIE, SM_CALC = "EDF7E0", "DCEDC6"
+REC_SAISIE = "FBF1E0"
+RES_CALC, TECH_CALC = "EEF2F6", "DCE3EA"
+JAUNE_PARAM, BLANC = "FFF6CC", "FFFFFF"
+VERT_PALE, ROUGE_PALE, ORANGE_PALE, GRIS_BORD = "EAF6D9", "FBE3E3", "FDF0DA", "B8C4CF"
 
 POLICE = "Arial"
-
-F_TITRE  = Font(name=POLICE, size=14, bold=True, color=BLANC)
-F_SOUS   = Font(name=POLICE, size=9, italic=True, color="44586B")
+F_TITRE = Font(name=POLICE, size=14, bold=True, color=BLANC)
+F_SOUS = Font(name=POLICE, size=9, italic=True, color="44586B")
 F_ENTETE = Font(name=POLICE, size=9, bold=True, color=BLANC)
-F_BANDE  = Font(name=POLICE, size=10, bold=True, color=BLANC)
-F_BLOC   = Font(name=POLICE, size=11, bold=True, color=BLANC)
-F_CORPS  = Font(name=POLICE, size=10, color="1A1A1A")
-F_TECH   = Font(name=POLICE, size=8, color="7A8896")
-F_LABEL  = Font(name=POLICE, size=10, bold=True, color="1A1A1A")
+F_BANDE = Font(name=POLICE, size=10, bold=True, color=BLANC)
+F_BLOC = Font(name=POLICE, size=11, bold=True, color=BLANC)
+F_CORPS = Font(name=POLICE, size=10, color="1A1A1A")
+F_TECH = Font(name=POLICE, size=8, color="7A8896")
+F_LABEL = Font(name=POLICE, size=10, bold=True, color="1A1A1A")
 
 FILL_TITRE = PatternFill("solid", fgColor=BLEU_AGL)
-FILL_BLOC  = PatternFill("solid", fgColor=BLEU_CLAIR)
+FILL_BLOC = PatternFill("solid", fgColor=BLEU_CLAIR)
 FILL_PARAM = PatternFill("solid", fgColor=JAUNE_PARAM)
 FILL_BLANC = PatternFill("solid", fgColor=BLANC)
 FILL_VERTP = PatternFill("solid", fgColor=VERT_PALE)
-ROUGE  = PatternFill("solid", fgColor=ROUGE_PALE)
+ROUGE = PatternFill("solid", fgColor=ROUGE_PALE)
 ORANGE = PatternFill("solid", fgColor=ORANGE_PALE)
-VERT   = PatternFill("solid", fgColor=VERT_PALE)
+VERT = PatternFill("solid", fgColor=VERT_PALE)
 
 _b = Side(style="thin", color=GRIS_BORD)
 BORDURE = Border(left=_b, right=_b, top=_b, bottom=_b)
 ALIGN_ENT = Alignment(horizontal="center", vertical="center", wrap_text=True)
 ALIGN_C = Alignment(horizontal="center", vertical="center")
 ALIGN_L = Alignment(horizontal="left", vertical="center")
+LIBRE, VERROU = Protection(locked=False), Protection(locked=True)
 
-LIBRE = Protection(locked=False)
-VERROU = Protection(locked=True)
-
-LIGNE_BANDE    = 3
-LIGNE_ENTETE   = 4
-PREMIERE_LIGNE = 5
-NB_LIGNES      = int(os.environ.get("AGL_NB_LIGNES", "500"))
+LIGNE_BANDE, LIGNE_ENTETE, PREMIERE_LIGNE = 3, 4, 5
+NB_LIGNES = int(os.environ.get("AGL_NB_LIGNES", "500"))
 DERNIERE_LIGNE = PREMIERE_LIGNE + NB_LIGNES - 1
-NB_REF         = 100
-DERNIERE_REF   = PREMIERE_LIGNE + NB_REF - 1
+NB_REF = 100
+DERNIERE_REF = PREMIERE_LIGNE + NB_REF - 1
 P, F, R = PREMIERE_LIGNE, DERNIERE_LIGNE, DERNIERE_REF
+FMT_FCFA = '#,##0 "F";-#,##0 "F";"-"'
 
 
-# --------------------------------------------------------------------------
-# Aides de mise en forme
-# --------------------------------------------------------------------------
 def bandeau(ws, titre, derniere_col, legende):
     ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=derniere_col)
     c = ws.cell(row=1, column=1, value=titre)
@@ -110,11 +98,10 @@ def entetes(ws, colonnes, couleurs_entete):
         c.fill = PatternFill("solid", fgColor=couleurs_entete(i))
         c.font, c.alignment, c.border = F_ENTETE, ALIGN_ENT, BORDURE
         ws.column_dimensions[get_column_letter(i)].width = largeur
-    ws.row_dimensions[LIGNE_ENTETE].height = 50
+    ws.row_dimensions[LIGNE_ENTETE].height = 52
 
 
 def corps(ws, nb_col, style_col, fmt=None, centrees=(), derniere=None):
-    """style_col(i) -> (couleur_fond, calculee)"""
     fmt = fmt or {}
     derniere = derniere or DERNIERE_LIGNE
     for r in range(PREMIERE_LIGNE, derniere + 1):
@@ -156,6 +143,10 @@ def liste_auto(feuille, colonne):
             .format(s=feuille, c=colonne, d=P, f=F))
 
 
+def pl(col):
+    return "%s%d:%s%d" % (col, P, col, F)
+
+
 def protege(ws):
     ws.protection.sheet = True
     for attr in ("formatCells", "formatColumns", "formatRows", "insertRows",
@@ -171,6 +162,8 @@ ws_par = wb.create_sheet("PARC_CAMIONS")
 ws_chf = wb.create_sheet("CHAUFFEURS")
 ws_sch = wb.create_sheet("SCHEMA")
 ws_ref = wb.create_sheet("REFERENTIELS")
+ws_cou = wb.create_sheet("COUTS")
+ws_tra = wb.create_sheet("ETAT_TRANSPORTEURS")
 ws_dsh = wb.create_sheet("DASHBOARD")
 
 
@@ -178,72 +171,136 @@ ws_dsh = wb.create_sheet("DASHBOARD")
 # 1. REFERENTIELS
 # ==========================================================================
 REF_COLS = [
-    ("Type de véhicule", 22), ("Tracteur ?\n(OUI / NON)", 12), ("Type de rac", 18),
-    ("Priorité", 14), ("Type de besoin", 20), ("Mode d'affectation", 18),
-    ("Statut d'accès", 15), ("Statut du véhicule", 18), ("Affectable ?\n(OUI / NON)", 13),
-    ("Transporteur sous-traitant", 26), ("Destination", 20),
-    ("Validation du recours", 19), ("Statut de la demande\n(référence)", 20),
-    ("", 3), ("Service", 20), ("Objectif de satisfaction globale", 24),
+    ("Type de véhicule", 22), ("Tracteur ?\n(OUI / NON)", 12), ("Type de rac", 17),
+    ("Priorité", 13), ("Type de besoin", 19), ("Mode d'affectation", 17),
+    ("Statut d'accès", 15), ("Statut du véhicule", 17), ("Affectable ?\n(OUI / NON)", 13),
+    ("Transporteur sous-traitant", 25), ("Destination", 19),
+    ("Validation du recours", 18), ("Statut de la demande\n(référence)", 19),
+    ("Shift", 11), ("Motif de non-satisfaction", 34), ("Catégorie de chauffeur", 22),
+    ("Centre de coût", 20),
+    ("", 3), ("Service", 19), ("Objectif de satisfaction globale", 23),
 ]
 bandeau(ws_ref, "RÉFÉRENTIELS · listes déroulantes de l'outil", len(REF_COLS),
         "Chaque colonne alimente une liste déroulante et s'étend dès que vous ajoutez une ligne. "
         "Ne laissez pas de ligne vide au milieu d'une liste.")
-bande_zone(ws_ref, 1, 13, "LISTES DÉROULANTES · modifiables librement", BLEU_AGL)
-bande_zone(ws_ref, 14, 16, "OBJECTIFS", VERT_FONCE)
-entetes(ws_ref, REF_COLS, lambda i: VERT_FONCE if i >= 14 else BLEU_AGL)
+bande_zone(ws_ref, 1, 17, "LISTES DÉROULANTES · modifiables librement", BLEU_AGL)
+bande_zone(ws_ref, 18, 20, "OBJECTIFS", VERT_FONCE)
+entetes(ws_ref, REF_COLS, lambda i: VERT_FONCE if i >= 18 else BLEU_AGL)
 for r in range(P, R + 1):
     for i in range(1, len(REF_COLS) + 1):
         c = ws_ref.cell(row=r, column=i)
         c.border, c.font, c.alignment, c.protection = BORDURE, F_CORPS, ALIGN_L, LIBRE
-        c.fill = FILL_PARAM if i in (15, 16) else FILL_BLANC
-        if i == 16:
+        c.fill = FILL_PARAM if i in (19, 20) else FILL_BLANC
+        if i == 20:
             c.number_format, c.alignment = "0.0%", ALIGN_C
-        if i in (2, 9):
+        if i in (2, 9, 14):
             c.alignment = ALIGN_C
 
 DONNEES_REF = {
-    1:  ["Benne", "Tracteur 4x2", "Tracteur 6x4", "Rac 20 pieds", "Rac 40 pieds", "VL", "Heliconia"],
-    2:  ["NON", "OUI", "OUI", "NON", "NON", "NON", "NON"],
-    3:  ["Rac 20 pieds", "Rac 40 pieds"],
-    4:  ["Normale", "Urgente", "Critique"],
-    5:  ["Import", "Export", "Mise à disposition", "Transfert interne", "Autre"],
-    6:  ["Flotte propre", "Sous-traitance"],
-    7:  ["Oui", "Non", "Accès journalier"],
-    8:  ["Disponible", "En mission", "En panne", "En maintenance", "Immobilisé"],
-    9:  ["OUI", "NON", "NON", "NON", "NON"],
+    1: ["Benne", "Tracteur 4x2", "Tracteur 6x4", "Rac 20 pieds", "Rac 40 pieds", "VL", "Heliconia"],
+    2: ["NON", "OUI", "OUI", "NON", "NON", "NON", "NON"],
+    3: ["Rac 20 pieds", "Rac 40 pieds"],
+    4: ["Normale", "Urgente", "Critique"],
+    5: ["Import", "Export", "Mise à disposition", "Transfert interne", "Autre"],
+    6: ["Flotte propre", "Sous-traitance"],
+    7: ["Oui", "Non", "Accès journalier"],
+    8: ["Disponible", "En mission", "En panne", "En maintenance", "Immobilisé"],
+    9: ["OUI", "NON", "NON", "NON", "NON"],
     10: ["Transporteur A (à renommer)"],
     11: ["CIT", "ATL", "PAA", "Vridi", "Yopougon", "Abidjan (autre)", "Intérieur du pays"],
     12: ["Oui", "Non", "En attente", "Sans objet"],
     13: ["Nouvelle", "En traitement", "Affectée", "Partiellement satisfaite", "Satisfaite", "Annulée"],
-    15: ["DST"],
+    14: ["Jour", "Nuit"],
+    15: ["Indisponibilité pour entretien ou réparation", "Insuffisance de flotte",
+         "Besoin technique non couvert par la flotte AGL", "Recours à la sous-traitance refusé",
+         "Véhicule disponible sans chauffeur", "Demande hors délai", "Autre"],
+    16: ["Chauffeur AGL", "Chauffeur prestataire", "Chauffeur intérimaire"],
+    17: ["CC-À-PARAMÉTRER"],
+    19: ["DST"],
 }
 for col, valeurs in DONNEES_REF.items():
     for k, v in enumerate(valeurs):
         ws_ref.cell(row=P + k, column=col, value=v)
-ws_ref.cell(row=P, column=16, value=0.85)
+ws_ref.cell(row=P, column=20, value=0.85)
 
 for txt, dy in (
-    ("Colonne « Tracteur ? » : OUI uniquement pour les types attelables à une rac. C'est elle qui déclenche "
-     "la question de l'attelage dans la feuille DEMANDES.", 2),
-    ("Colonne « Affectable ? » : NON interdit l'affectation d'un véhicule portant ce statut. Le véhicule "
-     "disparaît alors de la liste des chronos proposés dans AFFECTATIONS.", 3),
-    ("Colonnes jaunes : objectif de satisfaction globale par service, suivi dans le DASHBOARD. "
-     "L'objectif DST à 85 % est celui fixé par la direction.", 4)):
+    ("Colonne « Tracteur ? » : OUI uniquement pour les types attelables à une rac.", 2),
+    ("Colonne « Affectable ? » : NON interdit l'affectation d'un véhicule portant ce statut.", 3),
+    ("Colonne « Centre de coût » : à remplacer par vos vrais centres de coût analytiques. "
+     "C'est la clé d'imputation des charges d'utilisation.", 4),
+    ("Colonnes jaunes : objectif de satisfaction globale par service, suivi dans le DASHBOARD.", 5)):
     ws_ref.cell(row=R + dy, column=1, value=txt).font = F_SOUS
 ws_ref.freeze_panes = "A5"
 
 
 # ==========================================================================
-# 2. SCHEMA
+# 2. COUTS
 # ==========================================================================
-SCH_COLS = [("Service demandeur", 24), ("Sous-service", 24),
+NB_CAT = 50
+DERNIERE_CAT = P + NB_CAT - 1
+COU_COLS = [
+    ("Type de véhicule\n(auto)", 22), ("Coût standard\nshift Jour", 16), ("Coût standard\nshift Nuit", 16),
+    ("", 3),
+    ("Catégorie de chauffeur\n(auto)", 22), ("Coût jour ouvré", 16), ("Coût jour férié", 16),
+    ("", 3),
+    ("Date de jour férié", 16), ("Libellé", 26),
+]
+bandeau(ws_cou, "COÛTS STANDARDS · base de l'imputation analytique", len(COU_COLS),
+        "Les cellules jaunes sont à remplir par le contrôle de gestion. Tant qu'elles sont vides, "
+        "les coûts calculés valent zéro et le reste de l'outil fonctionne normalement.")
+bande_zone(ws_cou, 1, 3, "COÛT MATÉRIEL PAR SHIFT", BLEU_AGL)
+bande_zone(ws_cou, 5, 7, "COÛT MAIN D'ŒUVRE", VERT_FONCE)
+bande_zone(ws_cou, 9, 10, "JOURS FÉRIÉS", OCRE_FONCE)
+entetes(ws_cou, COU_COLS,
+        lambda i: OCRE_FONCE if i >= 9 else (VERT_FONCE if i >= 5 else BLEU_AGL))
+for r in range(P, R + 1):
+    for i in range(1, len(COU_COLS) + 1):
+        c = ws_cou.cell(row=r, column=i)
+        c.border, c.font, c.alignment, c.protection = BORDURE, F_CORPS, ALIGN_C, LIBRE
+        if i in (1, 5):
+            c.fill, c.font, c.protection = PatternFill("solid", fgColor=RES_CALC), F_CORPS, VERROU
+            c.alignment = ALIGN_L
+        elif i in (2, 3, 6, 7, 9, 10):
+            c.fill = FILL_PARAM
+        else:
+            c.fill = FILL_BLANC
+        if i in (2, 3, 6, 7):
+            c.number_format = FMT_FCFA
+        if i == 9:
+            c.number_format = "DD/MM/YYYY"
+        if i == 10:
+            c.alignment = ALIGN_L
+
+for r in range(P, R + 1):
+    ws_cou["A%d" % r] = ('=IF(ROW()-{d}>COUNTIF(REFERENTIELS!$A${p}:$A${q},"?*"),"",'
+                         'INDEX(REFERENTIELS!$A${p}:$A${q},ROW()-{d}))'.format(p=P, q=R, d=P - 1))
+for r in range(P, DERNIERE_CAT + 1):
+    ws_cou["E%d" % r] = ('=IF(ROW()-{d}>COUNTIF(REFERENTIELS!$P${p}:$P${q},"?*"),"",'
+                         'INDEX(REFERENTIELS!$P${p}:$P${q},ROW()-{d}))'.format(p=P, q=R, d=P - 1))
+for r in range(DERNIERE_CAT + 1, R + 1):
+    for i in (5, 6, 7):
+        ws_cou.cell(row=r, column=i).fill = FILL_BLANC
+
+ws_cou.cell(row=R + 2, column=1,
+            value="Les types de véhicule et les catégories de chauffeur se recopient seuls depuis "
+                  "REFERENTIELS. Ajoutez un type là-bas, il apparaît ici, il ne reste qu'à saisir son coût.").font = F_SOUS
+ws_cou.cell(row=R + 3, column=1,
+            value="Règle d'imputation reprise de l'ancien système : le coût des racs et remorques est porté "
+                  "par le tracteur. Laissez donc les lignes Rac à zéro.").font = F_SOUS
+ws_cou.freeze_panes = "A5"
+
+
+# ==========================================================================
+# 3. SCHEMA
+# ==========================================================================
+SCH_COLS = [("Service demandeur", 23), ("Sous-service", 23),
             ("Clé technique (auto)", 18), ("N° service (auto)", 15)]
-bandeau(ws_sch, "SCHÉMA D'ORGANISATION · services et sous-services", 30,
-        "Modifiez les colonnes A et B. Une ligne ajoutée ici met à jour immédiatement les listes "
-        "déroulantes de la feuille DEMANDES. Ne touchez pas aux colonnes C, D ni à la zone à partir de F.")
+bandeau(ws_sch, "SCHÉMA D'ORGANISATION · services et sous-services", 36,
+        "Modifiez les colonnes A et B. Une ligne ajoutée met à jour les listes déroulantes de DEMANDES. "
+        "Ne touchez pas aux colonnes C et D ni à la zone à partir de F.")
 bande_zone(ws_sch, 1, 2, "ORGANIGRAMME · à modifier", BLEU_AGL)
 bande_zone(ws_sch, 3, 4, "AUTO", GRIS_ARDO)
-bande_zone(ws_sch, 6, 30, "ZONE TECHNIQUE · générée automatiquement · ne rien saisir", GRIS_TECH_ENT)
+bande_zone(ws_sch, 6, 36, "ZONE TECHNIQUE · générée automatiquement · ne rien saisir", GRIS_TECH_ENT)
 entetes(ws_sch, SCH_COLS, lambda i: GRIS_ARDO if i in (3, 4) else BLEU_AGL)
 for r in range(P, R + 1):
     for i in (1, 2, 3, 4):
@@ -254,12 +311,10 @@ for r in range(P, R + 1):
         else:
             c.fill, c.protection = FILL_BLANC, LIBRE
 
-ORGANIGRAMME = [
-    ("DST", "Import"), ("DST", "Export"),
-    ("Conventionnel", "Import"), ("Conventionnel", "Export"), ("Conventionnel", "TOP"),
-    ("Manutention", "MANU Sucre"), ("Manutention", "MANU Cacao"),
-    ("Mission", "Général"), ("Oil & Gaz", "Général"),
-]
+ORGANIGRAMME = [("DST", "Import"), ("DST", "Export"),
+                ("Conventionnel", "Import"), ("Conventionnel", "Export"), ("Conventionnel", "TOP"),
+                ("Manutention", "MANU Sucre"), ("Manutention", "MANU Cacao"),
+                ("Mission", "Général"), ("Oil & Gaz", "Général")]
 for k, (svc, sous) in enumerate(ORGANIGRAMME):
     ws_sch.cell(row=P + k, column=1, value=svc)
     ws_sch.cell(row=P + k, column=2, value=sous)
@@ -285,7 +340,6 @@ for j in range(NB_SERVICES):
 
 
 def matrice(col0, entetes_m, colonnes_valeurs, compteurs):
-    """Ecrit une matrice technique : ligne 5 entetes, ligne 6 comptes, lignes 7+ valeurs."""
     for j, tete in enumerate(entetes_m):
         ws_sch.cell(row=5, column=col0 + j, value=tete)
         ws_sch.cell(row=6, column=col0 + j, value=compteurs[j])
@@ -293,19 +347,26 @@ def matrice(col0, entetes_m, colonnes_valeurs, compteurs):
             ws_sch.cell(row=7 + k, column=col0 + j, value=v)
 
 
-COL_AT, COL_RC, COL_VD, COL_RE = 19, 22, 26, 29
+def col_ref(lettre):
+    return ['=IF(ROW()-6>COUNTIF(REFERENTIELS!${c}${p}:${c}${f},"?*"),"",'
+            'INDEX(REFERENTIELS!${c}${p}:${c}${f},ROW()-6))'.format(c=lettre, p=P, f=R)] * NB_SOUS
+
+
+def nb_ref(lettre):
+    return '=MAX(1,COUNTIF(REFERENTIELS!${c}${p}:${c}${f},"?*"))'.format(c=lettre, p=P, f=R)
+
+
+COL_AT, COL_RC, COL_VD, COL_RE, COL_MO = 19, 22, 26, 29, 32
 matrice(COL_AT, ["OUI", "NON"], [["Oui", "Non"], ["Sans objet"]], [2, 1])
 matrice(COL_RC, ["Oui", "Non", "Sans objet"],
-        [['=IFERROR(INDEX(REFERENTIELS!$C${p}:$C${f},ROW()-6),"")'.format(p=P, f=R)] * NB_SOUS,
-         ["Sans objet"], ["Sans objet"]],
-        ['=MAX(1,COUNTIF(REFERENTIELS!$C${p}:$C${f},"?*"))'.format(p=P, f=R), 1, 1])
+        [col_ref("C"), ["Sans objet"], ["Sans objet"]], [nb_ref("C"), 1, 1])
 matrice(COL_VD, ["OUI", "NON"], [["Oui", "Non"], ["Non"]], [2, 1])
 matrice(COL_RE, ["OK", "BLOQUE"],
-        [['=IFERROR(INDEX(REFERENTIELS!$L${p}:$L${f},ROW()-6),"")'.format(p=P, f=R)] * NB_SOUS,
-         ["Demande non validée"]],
-        ['=MAX(1,COUNTIF(REFERENTIELS!$L${p}:$L${f},"?*"))'.format(p=P, f=R), 1])
+        [col_ref("L"), ["Demande non validée"]], [nb_ref("L"), 1])
+matrice(COL_MO, ["OUI", "NON"],
+        [col_ref("O"), ["Sans objet"]], [nb_ref("O"), 1])
 
-for col in range(COL_S0, COL_RE + 2):
+for col in range(COL_S0, COL_MO + 2):
     ws_sch.column_dimensions[get_column_letter(col)].width = 14
     for r in range(4, 7 + NB_SOUS):
         c = ws_sch.cell(row=r, column=col)
@@ -318,31 +379,29 @@ ws_sch.freeze_panes = "A5"
 
 
 # ==========================================================================
-# 3. PARC_CAMIONS
+# 4. PARC_CAMIONS
 # ==========================================================================
 PARC_COLS = [
-    ("Chrono", 14), ("Immatriculation", 18), ("Type de véhicule", 20),
-    ("Accès CIT", 13), ("Accès ATL", 13), ("Accès PAA", 13),
-    ("Statut du véhicule", 17), ("Observation", 30),
+    ("Chrono", 13), ("Immatriculation", 17), ("Type de véhicule", 19),
+    ("Accès CIT", 12), ("Accès ATL", 12), ("Accès PAA", 12),
+    ("Statut du véhicule", 16), ("Observation", 28),
     ("Affectable ?\n(auto)", 12), ("Engagé\nactuellement ?\n(auto)", 13),
     ("Rang dispo\n(auto)", 11), ("Chronos disponibles\n(auto)", 18),
 ]
 bandeau(ws_par, "PARC CAMIONS · référentiel des véhicules", len(PARC_COLS),
         "Le chrono identifie le véhicule et c'est lui qui se saisit dans AFFECTATIONS. Enregistrez ici "
-        "aussi les véhicules de sous-traitance récurrents, sinon ils seront refusés à l'affectation.")
+        "aussi les véhicules de sous-traitance, sinon ils seront refusés à l'affectation.")
 bande_zone(ws_par, 1, 8, "PARC · à remplir", BLEU_AGL)
 bande_zone(ws_par, 9, 12, "CONTRÔLES AUTOMATIQUES", GRIS_TECH_ENT)
 entetes(ws_par, PARC_COLS, lambda i: GRIS_TECH_ENT if i >= 9 else BLEU_AGL)
-corps(ws_par, len(PARC_COLS),
-      lambda i: (TECH_CALC, "tech") if i >= 9 else (BLANC, False),
+corps(ws_par, len(PARC_COLS), lambda i: (TECH_CALC, "tech") if i >= 9 else (BLANC, False),
       centrees=(1, 4, 5, 6, 7, 9, 10, 11, 12))
-
 for r in range(P, F + 1):
     ws_par["I%d" % r] = ('=IF($A{r}="","",IF(IFERROR(INDEX(REFERENTIELS!$I${p}:$I${q},'
                          'MATCH($G{r},REFERENTIELS!$H${p}:$H${q},0)),"OUI")="NON","NON","OUI"))'
                          .format(r=r, p=P, q=R))
-    ws_par["J%d" % r] = ('=IF($A{r}="","",IF(COUNTIFS(AFFECTATIONS!$D${p}:$D${f},$A{r},'
-                         'AFFECTATIONS!$V${p}:$V${f},"Non")>0,"OUI","NON"))'.format(r=r, p=P, f=F))
+    ws_par["J%d" % r] = ('=IF($A{r}="","",IF(COUNTIFS(AFFECTATIONS!$E${p}:$E${f},$A{r},'
+                         'AFFECTATIONS!$AB${p}:$AB${f},"Non")>0,"OUI","NON"))'.format(r=r, p=P, f=F))
     ws_par["K%d" % r] = ('=IF(AND($A{r}<>"",$I{r}="OUI",$J{r}="NON"),MAX($K${e}:K{pr})+1,"")'
                          .format(r=r, e=LIGNE_ENTETE, pr=r - 1))
     ws_par["L%d" % r] = ('=IFERROR(INDEX($A${p}:$A${f},MATCH(ROW()-{d},$K${p}:$K${f},0)),"")'
@@ -362,392 +421,479 @@ for k, ligne in enumerate(EXEMPLES_PARC):
     for i, v in enumerate(ligne, start=1):
         ws_par.cell(row=P + k, column=i, value=v)
 
-dv_liste(ws_par, liste_ref("A"), "C%d:C%d" % (P, F), "Type de véhicule",
-         "Choisissez un type de la feuille REFERENTIELS, ou ajoutez-le d'abord dans cette feuille.")
+dv_liste(ws_par, liste_ref("A"), pl("C"), "Type de véhicule", "Choisissez un type de la feuille REFERENTIELS.")
 for col in ("D", "E", "F"):
-    dv_liste(ws_par, liste_ref("G"), "%s%d:%s%d" % (col, P, col, F), "Accès",
-             "Valeurs autorisées : Oui, Non, Accès journalier.")
-    rng = "%s%d:%s%d" % (col, P, col, F)
-    ws_par.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"Non"'], fill=ROUGE))
-    ws_par.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"Accès journalier"'], fill=ORANGE))
-dv_liste(ws_par, liste_ref("H"), "G%d:G%d" % (P, F), "Statut du véhicule",
-         "Statut absent de la liste ? Ajoutez-le dans REFERENTIELS avec sa valeur « Affectable ? ».")
-ws_par.conditional_formatting.add("I%d:J%d" % (P, F),
-                                  CellIsRule(operator="equal", formula=['"NON"'], fill=ORANGE))
+    dv_liste(ws_par, liste_ref("G"), pl(col), "Accès", "Valeurs autorisées : Oui, Non, Accès journalier.")
+    ws_par.conditional_formatting.add(pl(col), CellIsRule(operator="equal", formula=['"Non"'], fill=ROUGE))
+    ws_par.conditional_formatting.add(pl(col), CellIsRule(operator="equal", formula=['"Accès journalier"'], fill=ORANGE))
+dv_liste(ws_par, liste_ref("H"), pl("G"), "Statut du véhicule",
+         "Statut absent ? Ajoutez-le dans REFERENTIELS avec sa valeur « Affectable ? ».")
+ws_par.conditional_formatting.add("I%d:J%d" % (P, F), CellIsRule(operator="equal", formula=['"NON"'], fill=ORANGE))
 ws_par.freeze_panes = "C5"
 ws_par.auto_filter.ref = "A4:H%d" % F
 
 
 # ==========================================================================
-# 4. CHAUFFEURS
+# 5. CHAUFFEURS
 # ==========================================================================
 CHF_COLS = [
-    ("Matricule", 15), ("Nom et prénoms", 30), ("Numéro de téléphone", 20),
-    ("Accès CIT", 13), ("Accès ATL", 13), ("Accès PAA", 13),
+    ("Matricule", 14), ("Nom et prénoms", 28), ("Numéro de téléphone", 18),
+    ("Catégorie de chauffeur", 20),
+    ("Accès CIT", 12), ("Accès ATL", 12), ("Accès PAA", 12),
     ("Engagé\nactuellement ?\n(auto)", 13), ("Rang dispo\n(auto)", 11),
-    ("Matricules disponibles\n(auto)", 20),
+    ("Matricules disponibles\n(auto)", 19),
 ]
 bandeau(ws_chf, "CHAUFFEURS · référentiel", len(CHF_COLS),
-        "Le matricule identifie le chauffeur et c'est lui qui se saisit dans AFFECTATIONS. Un chauffeur "
-        "engagé sur une demande non clôturée disparaît de la liste jusqu'à la clôture de l'activité.")
-bande_zone(ws_chf, 1, 6, "CHAUFFEURS · à remplir", BLEU_AGL)
-bande_zone(ws_chf, 7, 9, "CONTRÔLES AUTOMATIQUES", GRIS_TECH_ENT)
-entetes(ws_chf, CHF_COLS, lambda i: GRIS_TECH_ENT if i >= 7 else BLEU_AGL)
-corps(ws_chf, len(CHF_COLS),
-      lambda i: (TECH_CALC, "tech") if i >= 7 else (BLANC, False),
-      centrees=(1, 3, 4, 5, 6, 7, 8, 9))
-
+        "Le matricule identifie le chauffeur et se saisit dans AFFECTATIONS. Un chauffeur engagé sur une "
+        "demande non clôturée disparaît de la liste jusqu'à la clôture de l'activité.")
+bande_zone(ws_chf, 1, 7, "CHAUFFEURS · à remplir", BLEU_AGL)
+bande_zone(ws_chf, 8, 10, "CONTRÔLES AUTOMATIQUES", GRIS_TECH_ENT)
+entetes(ws_chf, CHF_COLS, lambda i: GRIS_TECH_ENT if i >= 8 else BLEU_AGL)
+corps(ws_chf, len(CHF_COLS), lambda i: (TECH_CALC, "tech") if i >= 8 else (BLANC, False),
+      centrees=(1, 3, 5, 6, 7, 8, 9, 10))
 for r in range(P, F + 1):
-    ws_chf["G%d" % r] = ('=IF($A{r}="","",IF(COUNTIFS(AFFECTATIONS!$J${p}:$J${f},$A{r},'
-                         'AFFECTATIONS!$V${p}:$V${f},"Non")>0,"OUI","NON"))'.format(r=r, p=P, f=F))
-    ws_chf["H%d" % r] = ('=IF(AND($A{r}<>"",$G{r}="NON"),MAX($H${e}:H{pr})+1,"")'
+    ws_chf["H%d" % r] = ('=IF($A{r}="","",IF(COUNTIFS(AFFECTATIONS!$K${p}:$K${f},$A{r},'
+                         'AFFECTATIONS!$AB${p}:$AB${f},"Non")>0,"OUI","NON"))'.format(r=r, p=P, f=F))
+    ws_chf["I%d" % r] = ('=IF(AND($A{r}<>"",$H{r}="NON"),MAX($I${e}:I{pr})+1,"")'
                          .format(r=r, e=LIGNE_ENTETE, pr=r - 1))
-    ws_chf["I%d" % r] = ('=IFERROR(INDEX($A${p}:$A${f},MATCH(ROW()-{d},$H${p}:$H${f},0)),"")'
+    ws_chf["J%d" % r] = ('=IFERROR(INDEX($A${p}:$A${f},MATCH(ROW()-{d},$I${p}:$I${f},0)),"")'
                          .format(p=P, f=F, d=P - 1))
 
 EXEMPLES_CHF = [
-    ("MAT-1024", "KOUAME Yao Bernard", "07 00 00 00 01", "Oui", "Oui", "Accès journalier"),
-    ("MAT-1077", "DIABATE Moussa", "07 00 00 00 02", "Oui", "Non", "Oui"),
-    ("MAT-1132", "ASSAMOI Kouadio Serge", "07 00 00 00 03", "Oui", "Oui", "Oui"),
+    ("MAT-1024", "KOUAME Yao Bernard", "07 00 00 00 01", "Chauffeur AGL", "Oui", "Oui", "Accès journalier"),
+    ("MAT-1077", "DIABATE Moussa", "07 00 00 00 02", "Chauffeur AGL", "Oui", "Non", "Oui"),
+    ("MAT-1132", "ASSAMOI Kouadio Serge", "07 00 00 00 03", "Chauffeur intérimaire", "Oui", "Oui", "Oui"),
 ]
 for k, ligne in enumerate(EXEMPLES_CHF):
     for i, v in enumerate(ligne, start=1):
         ws_chf.cell(row=P + k, column=i, value=v)
 
-for col in ("D", "E", "F"):
-    dv_liste(ws_chf, liste_ref("G"), "%s%d:%s%d" % (col, P, col, F), "Accès",
-             "Valeurs autorisées : Oui, Non, Accès journalier.")
-    rng = "%s%d:%s%d" % (col, P, col, F)
-    ws_chf.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"Non"'], fill=ROUGE))
-    ws_chf.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=['"Accès journalier"'], fill=ORANGE))
-ws_chf.conditional_formatting.add("G%d:G%d" % (P, F),
-                                  CellIsRule(operator="equal", formula=['"OUI"'], fill=ORANGE))
+dv_liste(ws_chf, liste_ref("P"), pl("D"), "Catégorie de chauffeur",
+         "Catégorie absente ? Ajoutez-la dans REFERENTIELS, puis son coût dans COUTS.")
+for col in ("E", "F", "G"):
+    dv_liste(ws_chf, liste_ref("G"), pl(col), "Accès", "Valeurs autorisées : Oui, Non, Accès journalier.")
+    ws_chf.conditional_formatting.add(pl(col), CellIsRule(operator="equal", formula=['"Non"'], fill=ROUGE))
+    ws_chf.conditional_formatting.add(pl(col), CellIsRule(operator="equal", formula=['"Accès journalier"'], fill=ORANGE))
+ws_chf.conditional_formatting.add(pl("H"), CellIsRule(operator="equal", formula=['"OUI"'], fill=ORANGE))
 ws_chf.freeze_panes = "C5"
-ws_chf.auto_filter.ref = "A4:F%d" % F
+ws_chf.auto_filter.ref = "A4:G%d" % F
 
 
 # ==========================================================================
-# 5. DEMANDES
+# 6. DEMANDES
 # ==========================================================================
 DEM_COLS = [
-    ("N° de demande\n(auto)", 17), ("Date de la\ndemande", 13), ("Service\ndemandeur", 16),
-    ("Sous-service", 15), ("Nom du demandeur", 22), ("Date du besoin", 13),
-    ("Heure du\nbesoin", 11), ("Destination", 16), ("Priorité", 11),
-    ("Type de besoin", 17), ("Type de véhicule\ndemandé", 18), ("Attelage\nrac ?", 12),
-    ("Type de rac", 15), ("Camions\ndemandés", 10),
-    ("Demande\ncomplète ?\n(auto)", 12), ("Champs manquants\n(auto)", 34),
-    ("Demande validée\npar le demandeur ?", 16),
+    ("N° de demande\n(auto)", 17), ("Date de la\ndemande", 13), ("Service\ndemandeur", 15),
+    ("Sous-service", 14), ("Nom du demandeur", 21), ("Centre de coût", 15),
+    ("Date du besoin", 13), ("Shift", 10), ("Nombre\nde shifts", 10),
+    ("Destination", 15), ("Priorité", 11), ("Type de besoin", 16),
+    ("Type de véhicule\ndemandé", 17), ("Attelage\nrac ?", 11), ("Type de rac", 14),
+    ("Camions\ndemandés", 10), ("Coût matériel\nestimé\n(auto)", 15),
+    ("Demande\ncomplète ?\n(auto)", 12), ("Champs manquants\n(auto)", 32),
+    ("Demande validée\npar le manager ?", 15), ("Nom du valideur", 20), ("Date de\nvalidation", 12),
     ("Camions propres\naffectés", 13), ("Recours sous-traitance\nnécessaire ?\n(auto)", 15),
     ("Recours sous-traitance\nvalidé ?", 15), ("Camions\nsous-traités", 12),
+    ("Coût sous-traitance\nfacturé", 16), ("Motif de non-satisfaction", 30),
     ("Demande\nannulée ?", 11), ("Activité\nclôturée ?", 11),
-    ("Commentaires du Service Matériel", 34),
+    ("Commentaires du Service Matériel", 30),
+    ("Réception\ncontrôlée ?", 12), ("Réception\nconforme ?", 12), ("Observation réception", 28),
     ("Total camions\naffectés", 12), ("Camions non\nsatisfaits", 12),
     ("Satisfaction\nflotte propre", 12), ("Satisfaction\nsous-traitance", 12),
     ("Satisfaction\nglobale", 12), ("Taux de recours\nsous-traitance", 13),
-    ("Statut de la demande", 20), ("Contrôle des affectations", 34),
-    ("", 3), ("Tracteur ?", 11), ("Clé rac", 11), ("Lignes aff.", 10),
-    ("Clé recours", 11), ("Rang validé", 11), ("Demandes validées", 17),
+    ("Coût matériel réel\nflotte propre", 16), ("Coût matériel réel\nsous-traitance", 16),
+    ("Coût main d'œuvre\nréel", 16), ("Coût réel\ntotal", 16), ("Écart coût\nmatériel", 15),
+    ("Statut de la demande", 19), ("Contrôle des affectations", 32),
+    ("", 3), ("Tracteur ?", 10), ("Clé rac", 10), ("Lignes aff.", 10),
+    ("Clé recours", 10), ("Clé motif", 10), ("Coût unitaire", 12),
+    ("Rang validé", 10), ("Demandes validées", 16),
 ]
-DEM_CALC_DEMANDEUR = {1, 15, 16}
-DEM_CALC_SM = {19}
+Z_DEM, Z_SM, Z_REC, Z_RES = 22, 31, 34, 47
+DEM_CALC_DEM = {1, 17, 18, 19}
+DEM_CALC_SM = {24}
 
 
 def style_dem(i):
-    if i <= 17:
-        return (DEM_CALC, True) if i in DEM_CALC_DEMANDEUR else (DEM_SAISIE, False)
-    if i <= 24:
+    if i <= Z_DEM:
+        return (DEM_CALC, True) if i in DEM_CALC_DEM else (DEM_SAISIE, False)
+    if i <= Z_SM:
         return (SM_CALC, True) if i in DEM_CALC_SM else (SM_SAISIE, False)
-    if i <= 32:
+    if i <= Z_REC:
+        return (REC_SAISIE, False)
+    if i <= Z_RES:
         return (RES_CALC, True)
     return (TECH_CALC, "tech")
 
 
 def entete_dem(i):
-    if i <= 17:
+    if i <= Z_DEM:
         return BLEU_AGL
-    if i <= 24:
+    if i <= Z_SM:
         return VERT_FONCE
-    if i <= 32:
+    if i <= Z_REC:
+        return OCRE_FONCE
+    if i <= Z_RES:
         return GRIS_ARDO
     return GRIS_TECH_ENT
 
 
 bandeau(ws_dem, "DEMANDES DE CAMIONS", len(DEM_COLS),
-        "Bleu = le service demandeur remplit et valide. Vert = le Service Matériel affecte. "
-        "Gris = calculé automatiquement. Les affectations ne peuvent démarrer qu'une fois la demande validée.")
-bande_zone(ws_dem, 1, 17, "ZONE DEMANDEUR · à remplir et à valider par le service demandeur", BLEU_AGL)
-bande_zone(ws_dem, 18, 24, "ZONE SERVICE MATÉRIEL · affectation et traitement", VERT_FONCE)
-bande_zone(ws_dem, 25, 32, "ZONE RÉSULTATS · calculs et contrôles automatiques", GRIS_ARDO)
-bande_zone(ws_dem, 33, 39, "TECHNIQUE", GRIS_TECH_ENT)
+        "Bleu : le service demandeur remplit, son manager valide. Vert : le Service Matériel affecte. "
+        "Ocre : le demandeur réceptionne. Gris : calculé. Les affectations ne démarrent qu'après validation.")
+bande_zone(ws_dem, 1, Z_DEM, "ZONE DEMANDEUR · saisie du service et validation par son manager", BLEU_AGL)
+bande_zone(ws_dem, Z_DEM + 1, Z_SM, "ZONE SERVICE MATÉRIEL · affectation, arbitrage, clôture", VERT_FONCE)
+bande_zone(ws_dem, Z_SM + 1, Z_REC, "RÉCEPTION · contrôle par le demandeur", OCRE_FONCE)
+bande_zone(ws_dem, Z_REC + 1, Z_RES, "ZONE RÉSULTATS · satisfaction, coûts et contrôles automatiques", GRIS_ARDO)
+bande_zone(ws_dem, Z_RES + 1, len(DEM_COLS), "TECHNIQUE", GRIS_TECH_ENT)
 entetes(ws_dem, DEM_COLS, entete_dem)
-DEM_FMT = {2: "DD/MM/YYYY", 6: "DD/MM/YYYY", 7: "HH:MM", 14: "0", 18: "0", 21: "0",
-           25: "0", 26: "0", 27: "0.0%", 28: "0.0%", 29: "0.0%", 30: "0.0%"}
-DEM_CENTRE = set([1, 2, 6, 7, 9, 12, 14, 15, 17, 18, 19, 20, 21, 22, 23, 25, 26, 27, 28, 29, 30, 31]) | set(range(34, 40))
+
+DEM_FMT = {2: "DD/MM/YYYY", 7: "DD/MM/YYYY", 22: "DD/MM/YYYY", 9: "0", 16: "0", 23: "0", 26: "0",
+           17: FMT_FCFA, 27: FMT_FCFA, 41: FMT_FCFA, 42: FMT_FCFA, 43: FMT_FCFA,
+           44: FMT_FCFA, 45: FMT_FCFA, 54: FMT_FCFA,
+           35: "0", 36: "0", 37: "0.0%", 38: "0.0%", 39: "0.0%", 40: "0.0%"}
+DEM_CENTRE = ({1, 2, 6, 7, 8, 9, 11, 14, 16, 17, 18, 20, 22, 23, 24, 25, 26, 27, 29, 30, 32, 33}
+              | set(range(35, 46)) | set(range(48, len(DEM_COLS) + 1)))
 corps(ws_dem, len(DEM_COLS), style_dem, fmt=DEM_FMT, centrees=DEM_CENTRE)
 
 CHAMPS = [("B", "Date demande"), ("C", "Service"), ("D", "Sous-service"), ("E", "Demandeur"),
-          ("F", "Date besoin"), ("G", "Heure besoin"), ("H", "Destination"), ("I", "Priorité"),
-          ("J", "Type de besoin"), ("K", "Type de véhicule"), ("L", "Attelage rac")]
+          ("F", "Centre de coût"), ("G", "Date besoin"), ("H", "Shift"), ("I", "Nombre de shifts"),
+          ("J", "Destination"), ("K", "Priorité"), ("L", "Type de besoin"),
+          ("M", "Type de véhicule"), ("N", "Attelage rac")]
 
 for r in range(P, F + 1):
-    ws_dem["A%d" % r] = ('=IF($B{r}="","","DEM-"&TEXT(YEAR($B{r}),"0000")&"-"&TEXT(ROW()-{d},"0000"))'
-                         .format(r=r, d=P - 1))
-    conditions = "".join('$%s%d<>"",' % (c, r) for c, _ in CHAMPS)
-    ws_dem["O%d" % r] = ('=IF(AND({cond}AND(ISNUMBER($N{r}),$N{r}>=1),'
-                         'OR($L{r}<>"Oui",$M{r}<>"")),"OUI","NON")'.format(cond=conditions, r=r))
-    manquants = "".join('IF($%s%d="","%s; ","")&' % (c, r, lib) for c, lib in CHAMPS)
-    ws_dem["P%d" % r] = ('=IF(COUNTA($B{r}:$N{r})=0,"",IF($O{r}="OUI","",TRIM({m}'
-                         'IF(NOT(AND(ISNUMBER($N{r}),$N{r}>=1)),"Nb camions (min 1); ","")&'
-                         'IF(AND($L{r}="Oui",$M{r}=""),"Type de rac; ",""))))'.format(r=r, m=manquants))
-    ws_dem["S%d" % r] = '=IF($N{r}="","",IF($R{r}>=$N{r},"Non","Oui"))'.format(r=r)
-    ws_dem["Y%d" % r] = '=IF($N{r}="","",$R{r}+$U{r})'.format(r=r)
-    ws_dem["Z%d" % r] = '=IF($N{r}="","",MAX(0,$N{r}-$Y{r}))'.format(r=r)
-    ws_dem["AA%d" % r] = '=IF(OR($N{r}="",$N{r}=0),"",$R{r}/$N{r})'.format(r=r)
-    ws_dem["AB%d" % r] = '=IF(OR($N{r}="",$N{r}=0),"",$U{r}/$N{r})'.format(r=r)
-    ws_dem["AC%d" % r] = '=IF(OR($N{r}="",$N{r}=0),"",MIN(1,($R{r}+$U{r})/$N{r}))'.format(r=r)
-    ws_dem["AD%d" % r] = '=IF(OR($N{r}="",$N{r}=0),"",$U{r}/$N{r})'.format(r=r)
-    ws_dem["AE%d" % r] = (
-        '=IF($N{r}="","",IF($V{r}="Oui","Annulée",IF($Q{r}<>"Oui","Nouvelle",'
-        'IF(AND($R{r}="",$U{r}="",$T{r}=""),"Nouvelle",IF($Y{r}>=$N{r},"Satisfaite",'
-        'IF($T{r}="En attente",IF($Y{r}>0,"Affectée","En traitement"),'
-        'IF($Y{r}=0,"En traitement","Partiellement satisfaite")))))))'.format(r=r))
-    ws_dem["AF%d" % r] = ('=IF($A{r}="","",IF($AJ{r}=$Y{r},"OK","Écart : "&$AJ{r}&'
-                          '" ligne(s) d\'affectation pour "&$Y{r}&" camion(s) déclaré(s)"))'.format(r=r))
-    ws_dem["AH%d" % r] = ('=IF($K{r}="","NON",IFERROR(INDEX(REFERENTIELS!$B${p}:$B${q},'
-                          'MATCH($K{r},REFERENTIELS!$A${p}:$A${q},0)),"NON"))'.format(r=r, p=P, q=R))
-    ws_dem["AI%d" % r] = '=IF($L{r}="","Sans objet",$L{r})'.format(r=r)
-    ws_dem["AJ%d" % r] = ('=IF($A{r}="","",COUNTIF(AFFECTATIONS!$A${p}:$A${f},$A{r}))'.format(r=r, p=P, f=F))
-    ws_dem["AK%d" % r] = '=IF($Q{r}="Oui","OK","BLOQUE")'.format(r=r)
-    ws_dem["AL%d" % r] = ('=IF(AND($A{r}<>"",$Q{r}="Oui"),MAX($AL${e}:AL{pr})+1,"")'
-                          .format(r=r, e=LIGNE_ENTETE, pr=r - 1))
-    ws_dem["AM%d" % r] = ('=IFERROR(INDEX($A${p}:$A${f},MATCH(ROW()-{d},$AL${p}:$AL${f},0)),"")'
-                          .format(p=P, f=F, d=P - 1))
+    d = dict(r=r, p=P, q=R, f=F, e=LIGNE_ENTETE, pr=r - 1, dec=P - 1)
+    ws_dem["A%d" % r] = ('=IF($B{r}="","","DEM-"&TEXT(YEAR($B{r}),"0000")&"-"&TEXT(ROW()-{dec},"0000"))'.format(**d))
+    ws_dem["BB%d" % r] = ('=IF(OR($M{r}="",$H{r}=""),0,IFERROR(INDEX(COUTS!$B${p}:$C${q},'
+                          'MATCH($M{r},COUTS!$A${p}:$A${q},0),IF($H{r}="Nuit",2,1)),0))'.format(**d))
+    ws_dem["Q%d" % r] = '=IF($P{r}="","",$P{r}*$BB{r}*MAX(1,N($I{r})))'.format(**d)
+    cond = "".join('$%s%d<>"",' % (c, r) for c, _ in CHAMPS)
+    ws_dem["R%d" % r] = ('=IF(AND({c}AND(ISNUMBER($P{r}),$P{r}>=1),OR($N{r}<>"Oui",$O{r}<>"")),"OUI","NON")'
+                         .format(c=cond, **d))
+    manq = "".join('IF($%s%d="","%s; ","")&' % (c, r, lib) for c, lib in CHAMPS)
+    ws_dem["S%d" % r] = ('=IF(COUNTA($B{r}:$P{r})=0,"",IF($R{r}="OUI","",TRIM({m}'
+                         'IF(NOT(AND(ISNUMBER($P{r}),$P{r}>=1)),"Nb camions (min 1); ","")&'
+                         'IF(AND($N{r}="Oui",$O{r}=""),"Type de rac; ",""))))'.format(m=manq, **d))
+    ws_dem["X%d" % r] = '=IF($P{r}="","",IF($W{r}>=$P{r},"Non","Oui"))'.format(**d)
+    ws_dem["AI%d" % r] = '=IF($P{r}="","",$W{r}+$Z{r})'.format(**d)
+    ws_dem["AJ%d" % r] = '=IF($P{r}="","",MAX(0,$P{r}-$AI{r}))'.format(**d)
+    ws_dem["AK%d" % r] = '=IF(OR($P{r}="",$P{r}=0),"",$W{r}/$P{r})'.format(**d)
+    ws_dem["AL%d" % r] = '=IF(OR($P{r}="",$P{r}=0),"",$Z{r}/$P{r})'.format(**d)
+    ws_dem["AM%d" % r] = '=IF(OR($P{r}="",$P{r}=0),"",MIN(1,($W{r}+$Z{r})/$P{r}))'.format(**d)
+    ws_dem["AN%d" % r] = '=IF(OR($P{r}="",$P{r}=0),"",$Z{r}/$P{r})'.format(**d)
+    ws_dem["AO%d" % r] = '=IF($P{r}="","",$W{r}*$BB{r}*MAX(1,N($I{r})))'.format(**d)
+    ws_dem["AP%d" % r] = ('=IF($P{r}="","",IF($AA{r}<>"",$AA{r},$Z{r}*$BB{r}*MAX(1,N($I{r}))))'.format(**d))
+    ws_dem["AQ%d" % r] = ('=IF($A{r}="","",SUMIF(AFFECTATIONS!$A${p}:$A${f},$A{r},'
+                          'AFFECTATIONS!$W${p}:$W${f}))'.format(**d))
+    ws_dem["AR%d" % r] = '=IF($P{r}="","",$AO{r}+$AP{r}+N($AQ{r}))'.format(**d)
+    ws_dem["AS%d" % r] = '=IF($P{r}="","",($AO{r}+$AP{r})-N($Q{r}))'.format(**d)
+    ws_dem["AT%d" % r] = (
+        '=IF($P{r}="","",IF($AC{r}="Oui","Annulée",IF($T{r}<>"Oui","Nouvelle",'
+        'IF(AND($W{r}="",$Z{r}="",$Y{r}=""),"Nouvelle",IF($AI{r}>=$P{r},"Satisfaite",'
+        'IF($Y{r}="En attente",IF($AI{r}>0,"Affectée","En traitement"),'
+        'IF($AI{r}=0,"En traitement","Partiellement satisfaite")))))))'.format(**d))
+    ws_dem["AU%d" % r] = ('=IF($A{r}="","",IF($AY{r}=$AI{r},"OK","Écart : "&$AY{r}&'
+                          '" ligne(s) d\'affectation pour "&$AI{r}&" camion(s) déclaré(s)"))'.format(**d))
+    ws_dem["AW%d" % r] = ('=IF($M{r}="","NON",IFERROR(INDEX(REFERENTIELS!$B${p}:$B${q},'
+                          'MATCH($M{r},REFERENTIELS!$A${p}:$A${q},0)),"NON"))'.format(**d))
+    ws_dem["AX%d" % r] = '=IF($N{r}="","Sans objet",$N{r})'.format(**d)
+    ws_dem["AY%d" % r] = '=IF($A{r}="","",COUNTIF(AFFECTATIONS!$A${p}:$A${f},$A{r}))'.format(**d)
+    ws_dem["AZ%d" % r] = '=IF($T{r}="Oui","OK","BLOQUE")'.format(**d)
+    ws_dem["BA%d" % r] = '=IF(AND($P{r}<>"",$AJ{r}>0),"OUI","NON")'.format(**d)
+    ws_dem["BC%d" % r] = '=IF(AND($A{r}<>"",$T{r}="Oui"),MAX($BC${e}:BC{pr})+1,"")'.format(**d)
+    ws_dem["BD%d" % r] = ('=IFERROR(INDEX($A${p}:$A${f},MATCH(ROW()-{dec},$BC${p}:$BC${f},0)),"")'.format(**d))
 
-# --- listes deroulantes ---------------------------------------------------
 SVC = 'OFFSET(SCHEMA!$F$5,0,0,1,MAX(1,COUNTIF(SCHEMA!$F$5:$Q$5,"?*")))'
-SOUS = ('OFFSET(SCHEMA!$F$7,0,MATCH($C{p},SCHEMA!$F$5:$Q$5,0)-1,'
-        'INDEX(SCHEMA!$F$6:$Q$6,MATCH($C{p},SCHEMA!$F$5:$Q$5,0)),1)').format(p=P)
-ATT = ('OFFSET(SCHEMA!$S$7,0,MATCH($AH{p},SCHEMA!$S$5:$T$5,0)-1,'
-       'INDEX(SCHEMA!$S$6:$T$6,MATCH($AH{p},SCHEMA!$S$5:$T$5,0)),1)').format(p=P)
-RAC = ('OFFSET(SCHEMA!$V$7,0,MATCH($AI{p},SCHEMA!$V$5:$X$5,0)-1,'
-       'INDEX(SCHEMA!$V$6:$X$6,MATCH($AI{p},SCHEMA!$V$5:$X$5,0)),1)').format(p=P)
-VAL = ('OFFSET(SCHEMA!$Z$7,0,MATCH($O{p},SCHEMA!$Z$5:$AA$5,0)-1,'
-       'INDEX(SCHEMA!$Z$6:$AA$6,MATCH($O{p},SCHEMA!$Z$5:$AA$5,0)),1)').format(p=P)
-REC = ('OFFSET(SCHEMA!$AC$7,0,MATCH($AK{p},SCHEMA!$AC$5:$AD$5,0)-1,'
-       'INDEX(SCHEMA!$AC$6:$AD$6,MATCH($AK{p},SCHEMA!$AC$5:$AD$5,0)),1)').format(p=P)
 
 
-def pl(col):
-    return "%s%d:%s%d" % (col, P, col, F)
+def casc(anc, c1, c2, cle):
+    return ('OFFSET(SCHEMA!${a}$7,0,MATCH(${k}{p},SCHEMA!${c1}$5:${c2}$5,0)-1,'
+            'INDEX(SCHEMA!${c1}$6:${c2}$6,MATCH(${k}{p},SCHEMA!${c1}$5:${c2}$5,0)),1)'
+            ).format(a=anc, c1=c1, c2=c2, k=cle, p=P)
 
+
+SOUS = casc("F", "F", "Q", "C")
+ATT = casc("S", "S", "T", "AW")
+RAC = casc("V", "V", "X", "AX")
+VAL = casc("Z", "Z", "AA", "R")
+REC = casc("AC", "AC", "AD", "AZ")
+MOT = casc("AF", "AF", "AG", "BA")
 
 dv_liste(ws_dem, SVC, pl("C"), "Service demandeur", "Choisissez un service du schéma d'organisation.")
 dv_liste(ws_dem, SOUS, pl("D"), "Sous-service",
-         "Renseignez d'abord le service demandeur en colonne C. La liste des sous-services en dépend.")
-dv_liste(ws_dem, liste_ref("K"), pl("H"), "Destination",
+         "Renseignez d'abord le service demandeur en colonne C.")
+dv_liste(ws_dem, liste_ref("Q"), pl("F"), "Centre de coût",
+         "Centre de coût absent ? Ajoutez-le dans REFERENTIELS.", style="warning")
+dv_liste(ws_dem, liste_ref("N"), pl("H"), "Shift", "Valeurs autorisées : Jour ou Nuit.")
+dv_liste(ws_dem, liste_ref("K"), pl("J"), "Destination",
          "Destination absente ? Ajoutez-la dans REFERENTIELS.", style="warning")
-dv_liste(ws_dem, liste_ref("D"), pl("I"), "Priorité", "Choisissez une priorité de la feuille REFERENTIELS.")
-dv_liste(ws_dem, liste_ref("E"), pl("J"), "Type de besoin", "Choisissez un type de la feuille REFERENTIELS.")
-dv_liste(ws_dem, liste_ref("A"), pl("K"), "Type de véhicule", "Choisissez un type de la feuille REFERENTIELS.")
-dv_liste(ws_dem, ATT, pl("L"), "Attelage rac",
-         "La question ne se pose que pour un tracteur. Renseignez d'abord le type de véhicule en colonne K.")
-dv_liste(ws_dem, RAC, pl("M"), "Type de rac",
-         "Renseignez d'abord la colonne « Attelage rac ? ». Le type de rac ne concerne qu'un tracteur attelé.")
-dv_liste(ws_dem, VAL, pl("Q"), "Demande incomplète",
-         "Impossible de valider : il manque des informations. La colonne « Champs manquants » vous dit lesquelles.")
-dv_liste(ws_dem, REC, pl("T"), "Demande non validée",
-         "La demande doit d'abord être validée par le demandeur en colonne Q.")
-dv_liste(ws_dem, '"Oui,Non"', pl("V"), "Annulation", "Valeurs autorisées : Oui ou Non.")
-dv_liste(ws_dem, '"Oui,Non"', pl("W"), "Clôture de l'activité",
-         "Valeurs autorisées : Oui ou Non. La clôture libère les véhicules et les chauffeurs engagés.")
+dv_liste(ws_dem, liste_ref("D"), pl("K"), "Priorité", "Choisissez une priorité de la feuille REFERENTIELS.")
+dv_liste(ws_dem, liste_ref("E"), pl("L"), "Type de besoin", "Choisissez un type de la feuille REFERENTIELS.")
+dv_liste(ws_dem, liste_ref("A"), pl("M"), "Type de véhicule", "Choisissez un type de la feuille REFERENTIELS.")
+dv_liste(ws_dem, ATT, pl("N"), "Attelage rac",
+         "La question ne se pose que pour un tracteur. Renseignez d'abord le type de véhicule.")
+dv_liste(ws_dem, RAC, pl("O"), "Type de rac",
+         "Renseignez d'abord la colonne « Attelage rac ? ».")
+dv_liste(ws_dem, VAL, pl("T"), "Demande incomplète",
+         "Impossible de valider : il manque des informations. La colonne « Champs manquants » dit lesquelles.")
+dv_liste(ws_dem, REC, pl("Y"), "Demande non validée",
+         "La demande doit d'abord être validée par le manager en colonne T.")
+dv_liste(ws_dem, MOT, pl("AB"), "Motif attendu",
+         "Une demande non satisfaite à 100 % doit porter un motif. Choisissez-le dans la liste, "
+         "ou complétez l'affectation pour que la question ne se pose plus.")
+for col in ("AC", "AD", "AF", "AG"):
+    dv_liste(ws_dem, '"Oui,Non"', pl(col), "Valeur attendue", "Valeurs autorisées : Oui ou Non.")
 
 v = DataValidation(type="whole", operator="greaterThanOrEqual", formula1="1", allow_blank=True)
-v.errorTitle, v.showErrorMessage = "Nombre de camions", True
-v.error = "Une demande doit porter sur au moins un camion. Saisissez un entier supérieur ou égal à 1."
+v.errorTitle, v.showErrorMessage = "Valeur attendue", True
+v.error = "Saisissez un entier supérieur ou égal à 1."
 ws_dem.add_data_validation(v)
-v.add(pl("N"))
+v.add(pl("P")); v.add(pl("I"))
 
-dv_perso(ws_dem, '=AND($Q{p}="Oui",ISNUMBER($R{p}),$R{p}>=0,$R{p}=INT($R{p}))'.format(p=P), pl("R"),
+dv_perso(ws_dem, '=AND($T{p}="Oui",ISNUMBER($W{p}),$W{p}>=0,$W{p}=INT($W{p}))'.format(p=P), pl("W"),
          "Demande non validée",
-         "Aucune affectation tant que la demande n'est pas validée par le demandeur en colonne Q. "
+         "Aucune affectation tant que la demande n'est pas validée par le manager en colonne T. "
          "Saisissez ensuite un nombre entier positif.")
-dv_perso(ws_dem, ('=AND($Q{p}="Oui",ISNUMBER($U{p}),$U{p}>=0,$U{p}=INT($U{p}),'
-                  'OR($T{p}="Oui",$U{p}=0))').format(p=P), pl("U"),
+dv_perso(ws_dem, ('=AND($T{p}="Oui",ISNUMBER($Z{p}),$Z{p}>=0,$Z{p}=INT($Z{p}),'
+                  'OR($Y{p}="Oui",$Z{p}=0))').format(p=P), pl("Z"),
          "Recours non validé",
-         "Deux conditions : la demande doit être validée par le demandeur, et le recours à la sous-traitance "
-         "doit être à Oui en colonne T. Si le recours est refusé, laissez 0 : la demande se clôt et la "
-         "satisfaction est calculée sur la seule flotte propre.")
+         "Deux conditions : demande validée par le manager, et recours à la sous-traitance à Oui en "
+         "colonne Y. Si le recours est refusé, laissez 0.")
 
-# --- mises en forme conditionnelles --------------------------------------
-ws_dem.conditional_formatting.add(pl("O"), CellIsRule(operator="equal", formula=['"NON"'], fill=ORANGE))
-ws_dem.conditional_formatting.add(pl("O"), CellIsRule(operator="equal", formula=['"OUI"'], fill=VERT))
-ws_dem.conditional_formatting.add(pl("P"), FormulaRule(formula=['$P%d<>""' % P], fill=ORANGE))
-ws_dem.conditional_formatting.add(pl("Q"), CellIsRule(operator="equal", formula=['"Oui"'], fill=VERT))
-ws_dem.conditional_formatting.add(pl("S"), CellIsRule(operator="equal", formula=['"Oui"'], fill=ORANGE))
-ws_dem.conditional_formatting.add(pl("T"), CellIsRule(operator="equal", formula=['"En attente"'], fill=ORANGE))
-ws_dem.conditional_formatting.add(pl("Z"), CellIsRule(operator="greaterThan", formula=["0"], fill=ROUGE))
-ws_dem.conditional_formatting.add(pl("AC"), CellIsRule(operator="greaterThanOrEqual", formula=["1"], fill=VERT))
-ws_dem.conditional_formatting.add(pl("AC"), CellIsRule(operator="equal", formula=["0"], fill=ROUGE))
-ws_dem.conditional_formatting.add(pl("AC"), CellIsRule(operator="between", formula=["0.0001", "0.9999"], fill=ORANGE))
-ws_dem.conditional_formatting.add(pl("AE"), CellIsRule(operator="equal", formula=['"Satisfaite"'], fill=VERT))
-ws_dem.conditional_formatting.add(pl("AE"), CellIsRule(operator="equal", formula=['"Partiellement satisfaite"'], fill=ORANGE))
-ws_dem.conditional_formatting.add(pl("AE"), CellIsRule(operator="equal", formula=['"Annulée"'],
+rouge, orange, vert = ROUGE, ORANGE, VERT
+ws_dem.conditional_formatting.add(pl("R"), CellIsRule(operator="equal", formula=['"NON"'], fill=orange))
+ws_dem.conditional_formatting.add(pl("R"), CellIsRule(operator="equal", formula=['"OUI"'], fill=vert))
+ws_dem.conditional_formatting.add(pl("S"), FormulaRule(formula=['$S%d<>""' % P], fill=orange))
+ws_dem.conditional_formatting.add(pl("T"), CellIsRule(operator="equal", formula=['"Oui"'], fill=vert))
+ws_dem.conditional_formatting.add(pl("X"), CellIsRule(operator="equal", formula=['"Oui"'], fill=orange))
+ws_dem.conditional_formatting.add(pl("Y"), CellIsRule(operator="equal", formula=['"En attente"'], fill=orange))
+ws_dem.conditional_formatting.add(pl("AB"), FormulaRule(formula=['AND($BA%d="OUI",$AB%d="")' % (P, P)], fill=rouge))
+ws_dem.conditional_formatting.add(pl("AG"), CellIsRule(operator="equal", formula=['"Non"'], fill=rouge))
+ws_dem.conditional_formatting.add(pl("AJ"), CellIsRule(operator="greaterThan", formula=["0"], fill=rouge))
+ws_dem.conditional_formatting.add(pl("AM"), CellIsRule(operator="greaterThanOrEqual", formula=["1"], fill=vert))
+ws_dem.conditional_formatting.add(pl("AM"), CellIsRule(operator="equal", formula=["0"], fill=rouge))
+ws_dem.conditional_formatting.add(pl("AM"), CellIsRule(operator="between", formula=["0.0001", "0.9999"], fill=orange))
+ws_dem.conditional_formatting.add(pl("AS"), CellIsRule(operator="greaterThan", formula=["0"], fill=orange))
+ws_dem.conditional_formatting.add(pl("AT"), CellIsRule(operator="equal", formula=['"Satisfaite"'], fill=vert))
+ws_dem.conditional_formatting.add(pl("AT"), CellIsRule(operator="equal", formula=['"Partiellement satisfaite"'], fill=orange))
+ws_dem.conditional_formatting.add(pl("AT"), CellIsRule(operator="equal", formula=['"Annulée"'],
                                   fill=PatternFill("solid", fgColor="E4E7EA")))
-ws_dem.conditional_formatting.add(pl("AF"), FormulaRule(formula=['AND($AF%d<>"",$AF%d<>"OK")' % (P, P)], fill=ROUGE))
-ws_dem.conditional_formatting.add(pl("W"), CellIsRule(operator="equal", formula=['"Oui"'],
+ws_dem.conditional_formatting.add(pl("AU"), FormulaRule(formula=['AND($AU%d<>"",$AU%d<>"OK")' % (P, P)], fill=rouge))
+ws_dem.conditional_formatting.add(pl("AD"), CellIsRule(operator="equal", formula=['"Oui"'],
                                   fill=PatternFill("solid", fgColor="E4E7EA")))
 
 EXEMPLES_DEM = [
-    {2: "2026-08-25", 3: "DST", 4: "Import", 5: "N'GUESSAN Aya", 6: "2026-08-26", 7: "08:00",
-     8: "PAA", 9: "Urgente", 10: "Import", 11: "Tracteur 6x4", 12: "Oui", 13: "Rac 40 pieds",
-     14: 2, 17: "Oui", 18: 1, 20: "Oui", 21: 1, 22: "Non", 23: "Non",
-     24: "Exemple satisfait à 100 %, activité en cours : les moyens restent engagés"},
-    {2: "2026-08-25", 3: "Conventionnel", 4: "Export", 5: "TRAORE Salif", 6: "2026-08-27", 7: "06:30",
-     8: "ATL", 9: "Normale", 10: "Export", 11: "Benne", 12: "Sans objet", 13: "Sans objet",
-     14: 4, 17: "Oui", 18: 2, 20: "Non", 21: 0, 22: "Non", 23: "Oui",
-     24: "Recours refusé, activité clôturée : les moyens sont libérés"},
-    {2: "2026-08-26", 3: "Manutention", 4: "MANU Cacao", 5: "KONE Fatoumata", 6: "2026-08-28", 7: "07:00",
-     8: "CIT", 9: "Critique", 10: "Mise à disposition", 11: "VL", 12: "Sans objet", 13: "Sans objet",
-     14: 3, 17: "Oui", 18: 0, 20: "En attente", 21: 0, 22: "Non", 23: "Non",
-     24: "En attente d'arbitrage sur le recours à la sous-traitance"},
+    {2: "2026-08-25", 3: "DST", 4: "Import", 5: "N'GUESSAN Aya", 6: "CC-À-PARAMÉTRER",
+     7: "2026-08-26", 8: "Jour", 9: 1, 10: "PAA", 11: "Urgente", 12: "Import",
+     13: "Tracteur 6x4", 14: "Oui", 15: "Rac 40 pieds", 16: 2,
+     20: "Oui", 21: "KOFFI Adjoua (manager DST)", 22: "2026-08-25",
+     23: 1, 25: "Oui", 26: 1, 29: "Non", 30: "Non", 31: "Satisfaite à 100 %, activité en cours",
+     32: "Oui", 33: "Oui", 34: "Moyens conformes"},
+    {2: "2026-08-25", 3: "Conventionnel", 4: "Export", 5: "TRAORE Salif", 6: "CC-À-PARAMÉTRER",
+     7: "2026-08-27", 8: "Nuit", 9: 1, 10: "ATL", 11: "Normale", 12: "Export",
+     13: "Benne", 14: "Sans objet", 15: "Sans objet", 16: 4,
+     20: "Oui", 21: "BAMBA Yacouba (manager Conventionnel)", 22: "2026-08-26",
+     23: 2, 25: "Non", 26: 0, 28: "Recours à la sous-traitance refusé",
+     29: "Non", 30: "Oui", 31: "Activité clôturée, moyens libérés",
+     32: "Oui", 33: "Oui", 34: "2 camions sur 4 reçus"},
+    {2: "2026-08-26", 3: "Manutention", 4: "MANU Cacao", 5: "KONE Fatoumata", 6: "CC-À-PARAMÉTRER",
+     7: "2026-08-28", 8: "Jour", 9: 2, 10: "CIT", 11: "Critique", 12: "Mise à disposition",
+     13: "VL", 14: "Sans objet", 15: "Sans objet", 16: 3,
+     20: "Oui", 21: "YAO Kouassi (manager Manutention)", 22: "2026-08-26",
+     23: 0, 25: "En attente", 26: 0, 28: "Insuffisance de flotte",
+     29: "Non", 30: "Non", 31: "En attente d'arbitrage sur le recours"},
 ]
 for k, ligne in enumerate(EXEMPLES_DEM):
     for i, val in ligne.items():
-        if i in (2, 6):
+        if i in (2, 7, 22):
             val = datetime.datetime.strptime(val, "%Y-%m-%d").date()
-        elif i == 7:
-            val = datetime.datetime.strptime(val, "%H:%M").time()
         ws_dem.cell(row=P + k, column=i, value=val)
 
 ws_dem.freeze_panes = "C5"
-ws_dem.auto_filter.ref = "A4:AF%d" % F
+ws_dem.auto_filter.ref = "A4:AU%d" % F
 protege(ws_dem)
 
 
 # ==========================================================================
-# 6. AFFECTATIONS
+# 7. AFFECTATIONS
 # ==========================================================================
 AFF_COLS = [
-    ("N° de demande", 17), ("Service demandeur\n(auto)", 17), ("Date du besoin\n(auto)", 13),
-    ("Chrono du véhicule", 16), ("Immatriculation\n(auto)", 16), ("Type de véhicule\n(auto)", 18),
-    ("Statut du véhicule\n(auto)", 16), ("Mode d'affectation", 17),
-    ("Transporteur sous-traitant", 24),
-    ("Matricule chauffeur", 16), ("Nom et prénoms\n(auto)", 26), ("Téléphone\n(auto)", 15),
-    ("Chauffeur hors référentiel\nnom et prénoms", 26), ("Chauffeur hors référentiel\ntéléphone", 16),
-    ("Accès CIT", 12), ("Accès ATL", 12), ("Accès PAA", 12), ("Observation", 30),
-    ("Contrôle de l'affectation", 42),
-    ("", 3), ("Chauffeur retenu", 18), ("Activité clôturée ?", 14),
+    ("N° de demande", 16), ("Service demandeur\n(auto)", 16), ("Centre de coût\n(auto)", 14),
+    ("Date du besoin\n(auto)", 13), ("Chrono du véhicule", 15), ("Immatriculation\n(auto)", 15),
+    ("Type de véhicule\n(auto)", 17), ("Statut du véhicule\n(auto)", 15), ("Shift\n(auto)", 10),
+    ("Mode d'affectation", 16),
+    ("Matricule chauffeur", 15), ("Nom et prénoms\n(auto)", 24), ("Téléphone\n(auto)", 14),
+    ("Catégorie\n(auto)", 17),
+    ("Transporteur sous-traitant", 23),
+    ("Chauffeur hors référentiel\nnom et prénoms", 24), ("Chauffeur hors référentiel\ntéléphone", 15),
+    ("Chauffeur hors référentiel\ncatégorie", 17),
+    ("Accès CIT", 12), ("Accès ATL", 12), ("Accès PAA", 12),
+    ("Date de saisie", 13), ("Coût main d'œuvre\n(auto)", 16), ("Affectation\nrégularisée ?\n(auto)", 13),
+    ("Observation", 26), ("Contrôle de l'affectation", 40),
+    ("", 3), ("Activité clôturée ?", 13), ("Chauffeur retenu", 17), ("Catégorie retenue", 15),
+    ("Jour férié ?", 11), ("Nombre de shifts", 12), ("Coût matériel ligne", 14),
 ]
-AFF_AUTO = {2, 3, 5, 6, 7, 11, 12, 19}
+AFF_AUTO = {2, 3, 4, 6, 7, 8, 9, 12, 13, 14, 23, 24}
+AFF_TECH_DEB, AFF_CTRL = 27, 26
 
 
 def style_aff(i):
-    if i >= 20:
+    if i >= AFF_TECH_DEB:
         return (TECH_CALC, "tech")
-    if i == 19:
+    if i == AFF_CTRL:
         return (RES_CALC, True)
     return (SM_CALC, True) if i in AFF_AUTO else (SM_SAISIE, False)
 
 
 bandeau(ws_aff, "AFFECTATIONS · une ligne par camion affecté", len(AFF_COLS),
-        "Vert clair = saisie du Service Matériel. Vert foncé = remonté automatiquement. "
-        "Une demande peut porter plusieurs camions et plusieurs chauffeurs : créez autant de lignes.")
-bande_zone(ws_aff, 1, 18, "ZONE SERVICE MATÉRIEL · saisie des affectations", VERT_FONCE)
-bande_zone(ws_aff, 19, 19, "CONTRÔLE", GRIS_ARDO)
-bande_zone(ws_aff, 20, 22, "TECHNIQUE", GRIS_TECH_ENT)
+        "Vert clair : saisie du Service Matériel. Vert foncé : remonté automatiquement. Une demande peut "
+        "porter plusieurs camions et plusieurs chauffeurs, créez autant de lignes.")
+bande_zone(ws_aff, 1, 25, "ZONE SERVICE MATÉRIEL · saisie des affectations", VERT_FONCE)
+bande_zone(ws_aff, 26, 26, "CONTRÔLE", GRIS_ARDO)
+bande_zone(ws_aff, 27, len(AFF_COLS), "TECHNIQUE", GRIS_TECH_ENT)
 entetes(ws_aff, AFF_COLS,
-        lambda i: GRIS_TECH_ENT if i >= 20 else (GRIS_ARDO if i == 19 else VERT_FONCE))
-corps(ws_aff, len(AFF_COLS), style_aff, fmt={3: "DD/MM/YYYY"},
-      centrees={1, 3, 4, 5, 7, 10, 12, 14, 15, 16, 17, 21, 22})
+        lambda i: GRIS_TECH_ENT if i >= AFF_TECH_DEB else (GRIS_ARDO if i == AFF_CTRL else VERT_FONCE))
+corps(ws_aff, len(AFF_COLS), style_aff,
+      fmt={4: "DD/MM/YYYY", 22: "DD/MM/YYYY", 23: FMT_FCFA, 33: FMT_FCFA},
+      centrees={1, 3, 4, 5, 6, 8, 9, 11, 13, 14, 19, 20, 21, 22, 23, 24, 28, 30, 31, 32, 33})
 
 for r in range(P, F + 1):
-    for col, src in (("B", "C"), ("C", "F")):
+    d = dict(r=r, p=P, q=R, f=F)
+    for col, src in (("B", "C"), ("C", "F"), ("D", "G"), ("I", "H"), ("AF", "I")):
         ws_aff["%s%d" % (col, r)] = ('=IF($A{r}="","",IFERROR(INDEX(DEMANDES!${s}${p}:${s}${f},'
-                                     'MATCH($A{r},DEMANDES!$A${p}:$A${f},0)),""))'
-                                     .format(r=r, p=P, f=F, s=src))
-    for col, src in (("E", "B"), ("F", "C"), ("G", "G")):
-        ws_aff["%s%d" % (col, r)] = ('=IF($D{r}="","",IFERROR(INDEX(PARC_CAMIONS!${s}${p}:${s}${f},'
-                                     'MATCH($D{r},PARC_CAMIONS!$A${p}:$A${f},0)),"Hors parc"))'
-                                     .format(r=r, p=P, f=F, s=src))
-    ws_aff["K%d" % r] = ('=IF($J{r}="","",IFERROR(INDEX(CHAUFFEURS!$B${p}:$B${f},'
-                         'MATCH($J{r},CHAUFFEURS!$A${p}:$A${f},0)),"Matricule inconnu"))'.format(r=r, p=P, f=F))
-    ws_aff["L%d" % r] = ('=IF($J{r}="","",IFERROR(INDEX(CHAUFFEURS!$C${p}:$C${f},'
-                         'MATCH($J{r},CHAUFFEURS!$A${p}:$A${f},0)),""))'.format(r=r, p=P, f=F))
-    ws_aff["U%d" % r] = '=IF($J{r}<>"",$J{r},IF($M{r}<>"",$M{r},""))'.format(r=r)
-    ws_aff["V%d" % r] = ('=IF($A{r}="","Non",IF(IFERROR(INDEX(DEMANDES!$W${p}:$W${f},'
-                         'MATCH($A{r},DEMANDES!$A${p}:$A${f},0)),"Non")="Oui","Oui","Non"))'
-                         .format(r=r, p=P, f=F))
-    ws_aff["S%d" % r] = (
-        '=IF($D{r}="","",'
-        'IF($E{r}="Hors parc","Impossible, véhicule absent du parc : enregistrez-le dans PARC_CAMIONS",'
-        'IF(IFERROR(INDEX(REFERENTIELS!$I${p}:$I${q},MATCH($G{r},REFERENTIELS!$H${p}:$H${q},0)),"OUI")="NON",'
-        '"Impossible, statut véhicule bloquant : "&$G{r},'
-        'IF(COUNTIFS($D${a}:$D${b},$D{r},$V${a}:$V${b},"Non")>1,'
+                                     'MATCH($A{r},DEMANDES!$A${p}:$A${f},0)),""))'.format(s=src, **d))
+    for col, src in (("F", "B"), ("G", "C"), ("H", "G")):
+        ws_aff["%s%d" % (col, r)] = ('=IF($E{r}="","",IFERROR(INDEX(PARC_CAMIONS!${s}${p}:${s}${f},'
+                                     'MATCH($E{r},PARC_CAMIONS!$A${p}:$A${f},0)),"Hors parc"))'.format(s=src, **d))
+    for col, src in (("L", "B"), ("M", "C"), ("N", "D")):
+        ws_aff["%s%d" % (col, r)] = ('=IF($K{r}="","",IFERROR(INDEX(CHAUFFEURS!${s}${p}:${s}${f},'
+                                     'MATCH($K{r},CHAUFFEURS!$A${p}:$A${f},0)),"Matricule inconnu"))'
+                                     .format(s=src, **d))
+    ws_aff["AB%d" % r] = ('=IF($A{r}="","Non",IF(IFERROR(INDEX(DEMANDES!$AD${p}:$AD${f},'
+                          'MATCH($A{r},DEMANDES!$A${p}:$A${f},0)),"Non")="Oui","Oui","Non"))'.format(**d))
+    ws_aff["AC%d" % r] = '=IF($K{r}<>"",$K{r},IF($P{r}<>"",$P{r},""))'.format(**d)
+    ws_aff["AD%d" % r] = '=IF($N{r}<>"",$N{r},$R{r})'.format(**d)
+    ws_aff["AE%d" % r] = ('=IF($D{r}="","NON",IF(COUNTIF(COUTS!$I${p}:$I${q},$D{r})>0,"OUI","NON"))'.format(**d))
+    ws_aff["W%d" % r] = ('=IF($AD{r}="",0,IFERROR(INDEX(COUTS!$F${p}:$G${cat},'
+                         'MATCH($AD{r},COUTS!$E${p}:$E${cat},0),IF($AE{r}="OUI",2,1)),0)*MAX(1,N($AF{r})))'
+                         .format(cat=DERNIERE_CAT, **d))
+    ws_aff["AG%d" % r] = ('=IF($E{r}="",0,IFERROR(INDEX(DEMANDES!$BB${p}:$BB${f},'
+                          'MATCH($A{r},DEMANDES!$A${p}:$A${f},0)),0)*MAX(1,N($AF{r})))'.format(**d))
+    ws_aff["X%d" % r] = '=IF(OR($V{r}="",$D{r}=""),"",IF($V{r}>$D{r},"Oui","Non"))'.format(**d)
+    ws_aff["Z%d" % r] = (
+        '=IF($E{r}="","",'
+        'IF($F{r}="Hors parc","Impossible, véhicule absent du parc : enregistrez-le dans PARC_CAMIONS",'
+        'IF(IFERROR(INDEX(REFERENTIELS!$I${p}:$I${q},MATCH($H{r},REFERENTIELS!$H${p}:$H${q},0)),"OUI")="NON",'
+        '"Impossible, statut véhicule bloquant : "&$H{r},'
+        'IF(COUNTIFS($E${p}:$E${f},$E{r},$AB${p}:$AB${f},"Non")>1,'
         '"Impossible, déjà affecté sur une demande non clôturée",'
-        'IF(AND($U{r}<>"",COUNTIFS($U${a}:$U${b},$U{r},$V${a}:$V${b},"Non")>1),'
-        '"Impossible, chauffeur déjà affecté sur une demande non clôturée","OK")))))'
-        .format(r=r, p=P, q=R, a=P, b=F))
+        'IF(AND($AC{r}<>"",COUNTIFS($AC${p}:$AC${f},$AC{r},$AB${p}:$AB${f},"Non")>1),'
+        '"Impossible, chauffeur déjà affecté sur une demande non clôturée",'
+        'IF($X{r}="Oui","Affectation régularisée après la date du besoin","OK"))))))'.format(**d))
 
-dv_liste(ws_aff, liste_auto("DEMANDES", "AM"), pl("A"), "Demande non validée",
-         "Seules les demandes validées par le demandeur peuvent recevoir des affectations. "
-         "Faites d'abord passer la colonne Q de la feuille DEMANDES à Oui.")
-dv_liste(ws_aff, liste_auto("PARC_CAMIONS", "L"), pl("D"), "Impossible, déjà affecté",
+dv_liste(ws_aff, liste_auto("DEMANDES", "BD"), pl("A"), "Demande non validée",
+         "Seules les demandes validées par leur manager peuvent recevoir des affectations.")
+dv_liste(ws_aff, liste_auto("PARC_CAMIONS", "L"), pl("E"), "Impossible, déjà affecté",
          "Impossible. Ce véhicule est déjà affecté sur une demande non clôturée, ou son statut interdit "
-         "l'affectation, ou son chrono n'existe pas au parc. L'activité en cours doit être clôturée "
-         "avant de le réaffecter. La colonne « Contrôle de l'affectation » précise la raison.")
-dv_liste(ws_aff, liste_ref("F"), pl("H"), "Mode d'affectation",
+         "l'affectation, ou son chrono n'existe pas au parc. Clôturez l'activité en cours pour le libérer. "
+         "La colonne « Contrôle de l'affectation » précise la raison.")
+dv_liste(ws_aff, liste_ref("F"), pl("J"), "Mode d'affectation",
          "Valeurs autorisées : Flotte propre ou Sous-traitance.")
-dv_liste(ws_aff, liste_ref("J"), pl("I"), "Transporteur",
-         "Transporteur absent ? Ajoutez-le dans REFERENTIELS.", style="warning")
-dv_liste(ws_aff, liste_auto("CHAUFFEURS", "I"), pl("J"), "Impossible, chauffeur déjà affecté",
+dv_liste(ws_aff, liste_auto("CHAUFFEURS", "J"), pl("K"), "Impossible, chauffeur déjà affecté",
          "Impossible. Ce chauffeur est déjà affecté sur une demande non clôturée, ou son matricule n'existe "
          "pas au référentiel. Pour un chauffeur de sous-traitance, laissez cette colonne vide et utilisez "
          "les colonnes « Chauffeur hors référentiel ».")
-dv_perso(ws_aff, '=OR($M{p}="",COUNTIFS($M${p}:$M${f},$M{p},$V${p}:$V${f},"Non")<=1)'.format(p=P, f=F),
-         pl("M"), "Impossible, chauffeur déjà affecté",
-         "Ce chauffeur est déjà affecté sur une demande non clôturée. Clôturez l'activité en cours avant "
-         "de le réaffecter.")
-for col in ("O", "P", "Q"):
+dv_liste(ws_aff, liste_ref("J"), pl("O"), "Transporteur",
+         "Transporteur absent ? Ajoutez-le dans REFERENTIELS.", style="warning")
+dv_perso(ws_aff, '=OR($P{p}="",COUNTIFS($P${p}:$P${f},$P{p},$AB${p}:$AB${f},"Non")<=1)'.format(p=P, f=F),
+         pl("P"), "Impossible, chauffeur déjà affecté",
+         "Ce chauffeur est déjà affecté sur une demande non clôturée. Clôturez l'activité en cours "
+         "avant de le réaffecter.")
+dv_liste(ws_aff, liste_ref("P"), pl("R"), "Catégorie de chauffeur",
+         "Catégorie absente ? Ajoutez-la dans REFERENTIELS, puis son coût dans COUTS.", style="warning")
+for col in ("S", "T", "U"):
     dv_liste(ws_aff, liste_ref("G"), pl(col), "Accès", "Valeurs autorisées : Oui, Non, Accès journalier.")
     ws_aff.conditional_formatting.add(pl(col), CellIsRule(operator="equal", formula=['"Non"'], fill=ROUGE))
     ws_aff.conditional_formatting.add(pl(col), CellIsRule(operator="equal", formula=['"Accès journalier"'], fill=ORANGE))
-ws_aff.conditional_formatting.add("E%d:G%d" % (P, F), CellIsRule(operator="equal", formula=['"Hors parc"'], fill=ROUGE))
-ws_aff.conditional_formatting.add(pl("K"), CellIsRule(operator="equal", formula=['"Matricule inconnu"'], fill=ROUGE))
-ws_aff.conditional_formatting.add(pl("H"), CellIsRule(operator="equal", formula=['"Sous-traitance"'], fill=ORANGE))
-ws_aff.conditional_formatting.add(pl("S"), FormulaRule(formula=['AND($S%d<>"",$S%d<>"OK")' % (P, P)], fill=ROUGE))
-ws_aff.conditional_formatting.add(pl("S"), CellIsRule(operator="equal", formula=['"OK"'], fill=VERT))
+ws_aff.conditional_formatting.add("F%d:H%d" % (P, F), CellIsRule(operator="equal", formula=['"Hors parc"'], fill=ROUGE))
+ws_aff.conditional_formatting.add(pl("L"), CellIsRule(operator="equal", formula=['"Matricule inconnu"'], fill=ROUGE))
+ws_aff.conditional_formatting.add(pl("J"), CellIsRule(operator="equal", formula=['"Sous-traitance"'], fill=ORANGE))
+ws_aff.conditional_formatting.add(pl("X"), CellIsRule(operator="equal", formula=['"Oui"'], fill=ORANGE))
+ws_aff.conditional_formatting.add(pl("Z"), FormulaRule(
+    formula=['AND($Z%d<>"",$Z%d<>"OK",LEFT($Z%d,10)="Impossible")' % (P, P, P)], fill=ROUGE))
+ws_aff.conditional_formatting.add(pl("Z"), CellIsRule(operator="equal", formula=['"OK"'], fill=VERT))
+ws_aff.conditional_formatting.add(pl("Z"), FormulaRule(formula=['LEFT($Z%d,11)="Affectation"' % P], fill=ORANGE))
 
 EXEMPLES_AFF = [
-    {1: "DEM-2026-0001", 4: "CH-0142", 8: "Flotte propre", 10: "MAT-1024",
-     15: "Oui", 16: "Oui", 17: "Accès journalier", 18: "Exemple, à effacer"},
-    {1: "DEM-2026-0001", 4: "ST-A-01", 8: "Sous-traitance", 9: "Transporteur A (à renommer)",
-     13: "Chauffeur du sous-traitant", 14: "07 00 00 00 09",
-     15: "Oui", 16: "Non", 17: "Accès journalier", 18: "Véhicule et chauffeur de sous-traitance"},
-    {1: "DEM-2026-0002", 4: "CH-0207", 8: "Flotte propre", 10: "MAT-1077",
-     15: "Oui", 16: "Non", 17: "Non", 18: "Demande clôturée : le véhicule est de nouveau disponible"},
-    {1: "DEM-2026-0002", 4: "CH-0512", 8: "Flotte propre", 10: "MAT-1132",
-     15: "Oui", 16: "Oui", 17: "Oui", 18: "Demande clôturée : le véhicule est de nouveau disponible"},
+    {1: "DEM-2026-0001", 5: "CH-0142", 10: "Flotte propre", 11: "MAT-1024",
+     19: "Oui", 20: "Oui", 21: "Accès journalier", 22: "2026-08-26", 25: "Exemple, à effacer"},
+    {1: "DEM-2026-0001", 5: "ST-A-01", 10: "Sous-traitance", 15: "Transporteur A (à renommer)",
+     16: "Chauffeur du sous-traitant", 17: "07 00 00 00 09", 18: "Chauffeur prestataire",
+     19: "Oui", 20: "Non", 21: "Accès journalier", 22: "2026-08-26",
+     25: "Véhicule et chauffeur de sous-traitance"},
+    {1: "DEM-2026-0002", 5: "CH-0207", 10: "Flotte propre", 11: "MAT-1077",
+     19: "Oui", 20: "Non", 21: "Non", 22: "2026-08-27",
+     25: "Demande clôturée : le véhicule est de nouveau disponible"},
+    {1: "DEM-2026-0002", 5: "CH-0512", 10: "Flotte propre", 11: "MAT-1132",
+     19: "Oui", 20: "Oui", 21: "Oui", 22: "2026-08-29",
+     25: "Saisie après la date du besoin : régularisation"},
 ]
 for k, ligne in enumerate(EXEMPLES_AFF):
     for i, val in ligne.items():
+        if i == 22:
+            val = datetime.datetime.strptime(val, "%Y-%m-%d").date()
         ws_aff.cell(row=P + k, column=i, value=val)
 
 ws_aff.freeze_panes = "B5"
-ws_aff.auto_filter.ref = "A4:S%d" % F
+ws_aff.auto_filter.ref = "A4:Z%d" % F
 protege(ws_aff)
 
 
 # ==========================================================================
-# 7. DASHBOARD
+# 8. ETAT_TRANSPORTEURS
 # ==========================================================================
-for col, w in {1: 3, 2: 42, 3: 17, 4: 17, 5: 17, 6: 17, 7: 17, 8: 17,
-               9: 15, 10: 15, 11: 15, 12: 13, 13: 15, 14: 16}.items():
+NB_TRA = 50
+DERNIERE_TRA = P + NB_TRA - 1
+TRA_COLS = [
+    ("Transporteur sous-traitant\n(auto)", 30), ("Véhicules engagés", 16),
+    ("dont activités non clôturées", 20), ("Coût matériel imputé", 18),
+    ("Coût main d'œuvre", 18), ("Coût total", 18),
+]
+bandeau(ws_tra, "ÉTAT PAR TRANSPORTEUR · pièce justificative de facturation", len(TRA_COLS),
+        "Récapitulatif de l'engagement des véhicules de sous-traitance. Il sert de preuve d'utilisation "
+        "à joindre à la validation des factures. Le détail s'obtient en filtrant AFFECTATIONS sur le transporteur.")
+bande_zone(ws_tra, 1, len(TRA_COLS), "CALCULÉ AUTOMATIQUEMENT · aucune saisie", GRIS_ARDO)
+entetes(ws_tra, TRA_COLS, lambda i: GRIS_ARDO)
+corps(ws_tra, len(TRA_COLS), lambda i: (RES_CALC, True),
+      fmt={2: "0", 3: "0", 4: FMT_FCFA, 5: FMT_FCFA, 6: FMT_FCFA},
+      centrees={2, 3, 4, 5, 6}, derniere=DERNIERE_TRA)
+for r in range(P, DERNIERE_TRA + 1):
+    d = dict(r=r, p=P, q=R, f=F, dec=P - 1)
+    ws_tra["A%d" % r] = ('=IF(ROW()-{dec}>COUNTIF(REFERENTIELS!$J${p}:$J${q},"?*"),"",'
+                         'INDEX(REFERENTIELS!$J${p}:$J${q},ROW()-{dec}))'.format(**d))
+    ws_tra["B%d" % r] = '=IF($A{r}="","",COUNTIF(AFFECTATIONS!$O${p}:$O${f},$A{r}))'.format(**d)
+    ws_tra["C%d" % r] = ('=IF($A{r}="","",COUNTIFS(AFFECTATIONS!$O${p}:$O${f},$A{r},'
+                         'AFFECTATIONS!$AB${p}:$AB${f},"Non"))'.format(**d))
+    ws_tra["D%d" % r] = ('=IF($A{r}="","",SUMIF(AFFECTATIONS!$O${p}:$O${f},$A{r},'
+                         'AFFECTATIONS!$AG${p}:$AG${f}))'.format(**d))
+    ws_tra["E%d" % r] = ('=IF($A{r}="","",SUMIF(AFFECTATIONS!$O${p}:$O${f},$A{r},'
+                         'AFFECTATIONS!$W${p}:$W${f}))'.format(**d))
+    ws_tra["F%d" % r] = '=IF($A{r}="","",$D{r}+$E{r})'.format(**d)
+ws_tra.cell(row=DERNIERE_TRA + 2, column=1,
+            value="Les coûts affichés sont ceux du référentiel interne AGL. Ils servent à objectiver "
+                  "l'utilisation, pas à remplacer le montant facturé par le transporteur.").font = F_SOUS
+ws_tra.freeze_panes = "A5"
+
+
+# ==========================================================================
+# 9. DASHBOARD
+# ==========================================================================
+for col, w in {1: 3, 2: 44, 3: 18, 4: 16, 5: 16, 6: 16, 7: 16, 8: 16,
+               9: 14, 10: 14, 11: 14, 12: 12, 13: 14, 14: 15, 15: 18}.items():
     ws_dsh.column_dimensions[get_column_letter(col)].width = w
-bandeau(ws_dsh, "DASHBOARD · pilotage des demandes de camions", 14,
-        "Tout se recalcule à partir des feuilles DEMANDES et SCHEMA. Aucune saisie sur cette feuille.")
+bandeau(ws_dsh, "DASHBOARD · pilotage des demandes de camions", 15,
+        "Tout se recalcule à partir des feuilles DEMANDES, AFFECTATIONS et SCHEMA. Aucune saisie ici.")
 
 
-def bloc(ligne, texte, col_deb=2, col_fin=14):
+def bloc(ligne, texte, col_deb=2, col_fin=15):
     ws_dsh.merge_cells(start_row=ligne, start_column=col_deb, end_row=ligne, end_column=col_fin)
     c = ws_dsh.cell(row=ligne, column=col_deb, value=texte)
     c.font, c.fill, c.alignment = F_BLOC, FILL_BLOC, ALIGN_L
@@ -761,106 +907,150 @@ def entete_ligne(ligne, libelles, col_deb=2):
     ws_dsh.row_dimensions[ligne].height = 42
 
 
-bloc(4, "SYNTHÈSE GLOBALE", 2, 3)
-entete_ligne(5, ["Indicateur", "Valeur"])
-KPI = [
+def kpi_bloc(ligne_bloc, titre, entrees, surligne_a_partir_de=None):
+    bloc(ligne_bloc, titre, 2, 3)
+    entete_ligne(ligne_bloc + 1, ["Indicateur", "Valeur"])
+    for k, (lib, formule, nf) in enumerate(entrees):
+        r = ligne_bloc + 2 + k
+        c = ws_dsh.cell(row=r, column=2, value=lib)
+        c.font, c.border, c.alignment = F_LABEL, BORDURE, ALIGN_L
+        c.fill = PatternFill("solid", fgColor=RES_CALC)
+        c = ws_dsh.cell(row=r, column=3, value=formule.format(p=P, f=F))
+        c.font, c.border, c.alignment, c.number_format = F_CORPS, BORDURE, ALIGN_C, nf
+        c.fill = (FILL_VERTP if (surligne_a_partir_de is not None and k >= surligne_a_partir_de)
+                  else PatternFill("solid", fgColor=RES_CALC))
+        ws_dsh.row_dimensions[r].height = 18
+
+
+kpi_bloc(4, "SYNTHÈSE GLOBALE", [
     ("Nombre total de demandes", '=COUNTIF(DEMANDES!$A${p}:$A${f},"?*")', "0"),
-    ("dont demandes validées par le demandeur", '=COUNTIFS(DEMANDES!$A${p}:$A${f},"?*",DEMANDES!$Q${p}:$Q${f},"Oui")', "0"),
-    ("dont demandes annulées", '=COUNTIF(DEMANDES!$AE${p}:$AE${f},"Annulée")', "0"),
-    ("Activités non clôturées", '=COUNTIFS(DEMANDES!$A${p}:$A${f},"?*",DEMANDES!$W${p}:$W${f},"<>Oui")', "0"),
-    ("Nombre total de camions demandés", '=SUM(DEMANDES!$N${p}:$N${f})', "0"),
-    ("Nombre total de camions propres affectés", '=SUM(DEMANDES!$R${p}:$R${f})', "0"),
-    ("Nombre total de camions sous-traités", '=SUM(DEMANDES!$U${p}:$U${f})', "0"),
-    ("Nombre total de camions affectés", '=SUM(DEMANDES!$Y${p}:$Y${f})', "0"),
-    ("Nombre total de camions non satisfaits", '=SUM(DEMANDES!$Z${p}:$Z${f})', "0"),
+    ("dont demandes validées par le manager", '=COUNTIFS(DEMANDES!$A${p}:$A${f},"?*",DEMANDES!$T${p}:$T${f},"Oui")', "0"),
+    ("dont demandes annulées", '=COUNTIF(DEMANDES!$AT${p}:$AT${f},"Annulée")', "0"),
+    ("Activités non clôturées", '=COUNTIFS(DEMANDES!$A${p}:$A${f},"?*",DEMANDES!$AD${p}:$AD${f},"<>Oui")', "0"),
+    ("Camions demandés", '=SUM(DEMANDES!$P${p}:$P${f})', "0"),
+    ("Camions propres affectés", '=SUM(DEMANDES!$W${p}:$W${f})', "0"),
+    ("Camions sous-traités", '=SUM(DEMANDES!$Z${p}:$Z${f})', "0"),
+    ("Camions affectés", '=SUM(DEMANDES!$AI${p}:$AI${f})', "0"),
+    ("Camions non satisfaits", '=SUM(DEMANDES!$AJ${p}:$AJ${f})', "0"),
     ("Taux de satisfaction flotte propre", '=IF($C$10=0,"",$C$11/$C$10)', "0.0%"),
     ("Taux de recours à la sous-traitance", '=IF($C$10=0,"",$C$12/$C$10)', "0.0%"),
     ("Taux de satisfaction globale", '=IF($C$10=0,"",MIN(1,$C$13/$C$10))', "0.0%"),
-]
-for k, (lib, formule, nf) in enumerate(KPI):
-    r = 6 + k
-    c = ws_dsh.cell(row=r, column=2, value=lib)
-    c.font, c.border, c.alignment, c.fill = F_LABEL, BORDURE, ALIGN_L, PatternFill("solid", fgColor=RES_CALC)
-    c = ws_dsh.cell(row=r, column=3, value=formule.format(p=P, f=F))
-    c.font, c.border, c.alignment, c.number_format = F_CORPS, BORDURE, ALIGN_C, nf
-    c.fill = FILL_VERTP if k >= 9 else PatternFill("solid", fgColor=RES_CALC)
-    ws_dsh.row_dimensions[r].height = 18
+    ("Lignes d'affectation saisies", '=COUNTIF(AFFECTATIONS!$A${p}:$A${f},"?*")', "0"),
+    ("dont saisies après la date du besoin", '=COUNTIF(AFFECTATIONS!$X${p}:$X${f},"Oui")', "0"),
+    ("Taux de régularisation", '=IF($C$18=0,"",$C$19/$C$18)', "0.0%"),
+], surligne_a_partir_de=9)
 
-ws_dsh.cell(row=19, column=2,
-            value="Objectif de satisfaction globale DST : 85 %, paramétrable dans REFERENTIELS "
-                  "(colonnes jaunes Service / Objectif).").font = F_SOUS
+ws_dsh.cell(row=22, column=2,
+            value="Objectif de satisfaction globale DST : 85 %, paramétrable dans REFERENTIELS. "
+                  "Le taux de régularisation mesure la discipline de saisie : plus il monte, moins "
+                  "l'affectation est enregistrée au moment où elle se produit.").font = F_SOUS
 
-bloc(21, "ANALYSE PAR SERVICE DEMANDEUR")
-entete_ligne(22, ["Service demandeur", "Nb de demandes", "Camions demandés", "Camions propres affectés",
+kpi_bloc(24, "COÛTS ET IMPUTATION", [
+    ("Coût matériel estimé", '=SUM(DEMANDES!$Q${p}:$Q${f})', FMT_FCFA),
+    ("Coût matériel réel, flotte propre", '=SUM(DEMANDES!$AO${p}:$AO${f})', FMT_FCFA),
+    ("Coût matériel réel, sous-traitance", '=SUM(DEMANDES!$AP${p}:$AP${f})', FMT_FCFA),
+    ("Coût main d'œuvre réel", '=SUM(DEMANDES!$AQ${p}:$AQ${f})', FMT_FCFA),
+    ("Coût réel total", '=SUM(DEMANDES!$AR${p}:$AR${f})', FMT_FCFA),
+    ("Écart coût matériel, réel moins estimé", '=($C$27+$C$28)-$C$26', FMT_FCFA),
+    ("Part de la sous-traitance dans le coût matériel",
+     '=IF(($C$27+$C$28)=0,"",$C$28/($C$27+$C$28))', "0.0%"),
+])
+ws_dsh.cell(row=33, column=2,
+            value="Les coûts restent à zéro tant que la grille de la feuille COUTS n'est pas remplie. "
+                  "Le reste du tableau de bord fonctionne indépendamment.").font = F_SOUS
+
+bloc(35, "ANALYSE PAR SERVICE DEMANDEUR")
+entete_ligne(36, ["Service demandeur", "Nb de demandes", "Camions demandés", "Camions propres affectés",
                   "Camions sous-traités", "Total camions affectés", "Camions non satisfaits",
                   "Taux satisfaction propre", "Taux de recours sous-traitance", "Taux satisfaction globale",
-                  "Objectif", "Écart à l'objectif", "Statut objectif"])
-L1, L2 = 23, 23 + NB_SERVICES - 1
+                  "Objectif", "Écart à l'objectif", "Statut objectif", "Coût réel total"])
+NB_SERV_DSH = 12
+L1, L2 = 37, 37 + NB_SERV_DSH - 1
 for r in range(L1, L2 + 1):
     idx = r - L1 + 1
-    ws_dsh["B%d" % r] = '=IF(INDEX(SCHEMA!$F$5:$Q$5,{i})="","",INDEX(SCHEMA!$F$5:$Q$5,{i}))'.format(i=idx)
+    d = dict(r=r, p=P, f=F, q=R, i=idx)
+    ws_dsh["B%d" % r] = '=IF(INDEX(SCHEMA!$F$5:$Q$5,{i})="","",INDEX(SCHEMA!$F$5:$Q$5,{i}))'.format(**d)
     ws_dsh["C%d" % r] = ('=IF($B{r}="","",COUNTIFS(DEMANDES!$C${p}:$C${f},$B{r},'
-                         'DEMANDES!$A${p}:$A${f},"?*"))'.format(r=r, p=P, f=F))
-    for col, src in (("D", "N"), ("E", "R"), ("F", "U"), ("G", "Y"), ("H", "Z")):
+                         'DEMANDES!$A${p}:$A${f},"?*"))'.format(**d))
+    for col, src in (("D", "P"), ("E", "W"), ("F", "Z"), ("G", "AI"), ("H", "AJ"), ("O", "AR")):
         ws_dsh["%s%d" % (col, r)] = ('=IF($B{r}="","",SUMIF(DEMANDES!$C${p}:$C${f},$B{r},'
-                                     'DEMANDES!${s}${p}:${s}${f}))'.format(r=r, p=P, f=F, s=src))
-    ws_dsh["I%d" % r] = '=IF(OR($B{r}="",$D{r}=0),"",$E{r}/$D{r})'.format(r=r)
-    ws_dsh["J%d" % r] = '=IF(OR($B{r}="",$D{r}=0),"",$F{r}/$D{r})'.format(r=r)
-    ws_dsh["K%d" % r] = '=IF(OR($B{r}="",$D{r}=0),"",MIN(1,$G{r}/$D{r}))'.format(r=r)
-    ws_dsh["L%d" % r] = ('=IF($B{r}="","",IFERROR(INDEX(REFERENTIELS!$P${p}:$P${q},'
-                         'MATCH($B{r},REFERENTIELS!$O${p}:$O${q},0)),""))'.format(r=r, p=P, q=R))
-    ws_dsh["M%d" % r] = '=IF(OR($K{r}="",$L{r}=""),"",$K{r}-$L{r})'.format(r=r)
-    ws_dsh["N%d" % r] = '=IF(OR($K{r}="",$L{r}=""),"",IF($K{r}>=$L{r},"Atteint","Non atteint"))'.format(r=r)
-    for i in range(2, 15):
+                                     'DEMANDES!${s}${p}:${s}${f}))'.format(s=src, **d))
+    ws_dsh["I%d" % r] = '=IF(OR($B{r}="",$D{r}=0),"",$E{r}/$D{r})'.format(**d)
+    ws_dsh["J%d" % r] = '=IF(OR($B{r}="",$D{r}=0),"",$F{r}/$D{r})'.format(**d)
+    ws_dsh["K%d" % r] = '=IF(OR($B{r}="",$D{r}=0),"",MIN(1,$G{r}/$D{r}))'.format(**d)
+    ws_dsh["L%d" % r] = ('=IF($B{r}="","",IFERROR(INDEX(REFERENTIELS!$T${p}:$T${q},'
+                         'MATCH($B{r},REFERENTIELS!$S${p}:$S${q},0)),""))'.format(**d))
+    ws_dsh["M%d" % r] = '=IF(OR($K{r}="",$L{r}=""),"",$K{r}-$L{r})'.format(**d)
+    ws_dsh["N%d" % r] = '=IF(OR($K{r}="",$L{r}=""),"",IF($K{r}>=$L{r},"Atteint","Non atteint"))'.format(**d)
+    for i in range(2, 16):
         c = ws_dsh.cell(row=r, column=i)
         c.border, c.font, c.fill = BORDURE, F_CORPS, PatternFill("solid", fgColor=RES_CALC)
         c.alignment = ALIGN_L if i == 2 else ALIGN_C
-        c.number_format = "0" if i in (3, 4, 5, 6, 7, 8) else ("0.0%" if i in (9, 10, 11, 12, 13) else "General")
-
+        c.number_format = ("0" if i in (3, 4, 5, 6, 7, 8)
+                           else "0.0%" if i in (9, 10, 11, 12, 13)
+                           else FMT_FCFA if i == 15 else "General")
 ws_dsh.conditional_formatting.add("N%d:N%d" % (L1, L2), CellIsRule(operator="equal", formula=['"Atteint"'], fill=VERT))
 ws_dsh.conditional_formatting.add("N%d:N%d" % (L1, L2), CellIsRule(operator="equal", formula=['"Non atteint"'], fill=ROUGE))
 ws_dsh.conditional_formatting.add("M%d:M%d" % (L1, L2), CellIsRule(operator="lessThan", formula=["0"], fill=ROUGE))
 
-bloc(37, "ANALYSE PAR SOUS-SERVICE", 2, 10)
-entete_ligne(38, ["Service", "Sous-service", "Nb de demandes", "Camions demandés",
+bloc(51, "ANALYSE PAR SOUS-SERVICE", 2, 10)
+entete_ligne(52, ["Service", "Sous-service", "Nb de demandes", "Camions demandés",
                   "Camions propres affectés", "Camions sous-traités",
-                  "Taux satisfaction propre", "Taux satisfaction globale"])
-L3, L4 = 39, 78
+                  "Taux satisfaction propre", "Taux satisfaction globale", "Coût réel total"])
+L3, L4 = 53, 92
 for r in range(L3, L4 + 1):
-    src = P + (r - L3)
-    ws_dsh["B%d" % r] = '=IF(SCHEMA!$A{s}="","",SCHEMA!$A{s})'.format(s=src)
-    ws_dsh["C%d" % r] = '=IF(SCHEMA!$B{s}="","",SCHEMA!$B{s})'.format(s=src)
+    d = dict(r=r, p=P, f=F, s=P + (r - L3))
+    ws_dsh["B%d" % r] = '=IF(SCHEMA!$A{s}="","",SCHEMA!$A{s})'.format(**d)
+    ws_dsh["C%d" % r] = '=IF(SCHEMA!$B{s}="","",SCHEMA!$B{s})'.format(**d)
     ws_dsh["D%d" % r] = ('=IF($C{r}="","",COUNTIFS(DEMANDES!$C${p}:$C${f},$B{r},'
-                         'DEMANDES!$D${p}:$D${f},$C{r},DEMANDES!$A${p}:$A${f},"?*"))'.format(r=r, p=P, f=F))
-    for col, s in (("E", "N"), ("F", "R"), ("G", "U")):
-        ws_dsh["%s%d" % (col, r)] = ('=IF($C{r}="","",SUMIFS(DEMANDES!${s}${p}:${s}${f},'
+                         'DEMANDES!$D${p}:$D${f},$C{r},DEMANDES!$A${p}:$A${f},"?*"))'.format(**d))
+    for col, src in (("E", "P"), ("F", "W"), ("G", "Z"), ("J", "AR")):
+        ws_dsh["%s%d" % (col, r)] = ('=IF($C{r}="","",SUMIFS(DEMANDES!${x}${p}:${x}${f},'
                                      'DEMANDES!$C${p}:$C${f},$B{r},DEMANDES!$D${p}:$D${f},$C{r}))'
-                                     .format(r=r, p=P, f=F, s=s))
-    ws_dsh["H%d" % r] = '=IF(OR($C{r}="",$E{r}=0),"",$F{r}/$E{r})'.format(r=r)
-    ws_dsh["I%d" % r] = '=IF(OR($C{r}="",$E{r}=0),"",MIN(1,($F{r}+$G{r})/$E{r}))'.format(r=r)
-    for i in range(2, 10):
+                                     .format(x=src, **d))
+    ws_dsh["H%d" % r] = '=IF(OR($C{r}="",$E{r}=0),"",$F{r}/$E{r})'.format(**d)
+    ws_dsh["I%d" % r] = '=IF(OR($C{r}="",$E{r}=0),"",MIN(1,($F{r}+$G{r})/$E{r}))'.format(**d)
+    for i in range(2, 11):
         c = ws_dsh.cell(row=r, column=i)
         c.border, c.font, c.fill = BORDURE, F_CORPS, PatternFill("solid", fgColor=RES_CALC)
         c.alignment = ALIGN_L if i in (2, 3) else ALIGN_C
-        c.number_format = "0" if i in (4, 5, 6, 7) else ("0.0%" if i in (8, 9) else "General")
+        c.number_format = ("0" if i in (4, 5, 6, 7) else "0.0%" if i in (8, 9)
+                           else FMT_FCFA if i == 10 else "General")
 
-bloc(81, "COMPARAISON DEMANDES / AFFECTATIONS PAR SERVICE", 2, 14)
+bloc(95, "MOTIFS DE NON-SATISFACTION", 2, 5)
+entete_ligne(96, ["Motif", "Nb de demandes concernées", "Camions non satisfaits", "Part des camions manquants"])
+L5, L6 = 97, 108
+for r in range(L5, L6 + 1):
+    d = dict(r=r, p=P, f=F, q=R, dec=L5 - 1)
+    ws_dsh["B%d" % r] = ('=IF(ROW()-{dec}>COUNTIF(REFERENTIELS!$O${p}:$O${q},"?*"),"",'
+                         'INDEX(REFERENTIELS!$O${p}:$O${q},ROW()-{dec}))'.format(**d))
+    ws_dsh["C%d" % r] = '=IF($B{r}="","",COUNTIF(DEMANDES!$AB${p}:$AB${f},$B{r}))'.format(**d)
+    ws_dsh["D%d" % r] = ('=IF($B{r}="","",SUMIF(DEMANDES!$AB${p}:$AB${f},$B{r},'
+                         'DEMANDES!$AJ${p}:$AJ${f}))'.format(**d))
+    ws_dsh["E%d" % r] = '=IF(OR($B{r}="",$C$14=0),"",$D{r}/$C$14)'.format(**d)
+    for i in range(2, 6):
+        c = ws_dsh.cell(row=r, column=i)
+        c.border, c.font, c.fill = BORDURE, F_CORPS, PatternFill("solid", fgColor=RES_CALC)
+        c.alignment = ALIGN_L if i == 2 else ALIGN_C
+        c.number_format = "0" if i in (3, 4) else ("0.0%" if i == 5 else "General")
+
+bloc(111, "COMPARAISON DEMANDES / AFFECTATIONS PAR SERVICE", 2, 15)
 NB_G = 8
 g1 = BarChart()
 g1.type, g1.style, g1.grouping = "col", 10, "clustered"
 g1.title = "Camions demandés, affectés en propre et sous-traités"
 g1.y_axis.title, g1.height, g1.width = "Nombre de camions", 9.5, 19
-g1.add_data(Reference(ws_dsh, min_col=4, max_col=6, min_row=22, max_row=22 + NB_G), titles_from_data=True)
-g1.set_categories(Reference(ws_dsh, min_col=2, min_row=23, max_row=22 + NB_G))
-ws_dsh.add_chart(g1, "B83")
+g1.add_data(Reference(ws_dsh, min_col=4, max_col=6, min_row=36, max_row=36 + NB_G), titles_from_data=True)
+g1.set_categories(Reference(ws_dsh, min_col=2, min_row=37, max_row=36 + NB_G))
+ws_dsh.add_chart(g1, "B113")
 
 g2 = BarChart()
 g2.type, g2.style, g2.grouping = "col", 10, "clustered"
 g2.title = "Taux de satisfaction globale et objectif par service"
 g2.y_axis.title, g2.height, g2.width = "Taux", 9.5, 19
-g2.add_data(Reference(ws_dsh, min_col=11, max_col=12, min_row=22, max_row=22 + NB_G), titles_from_data=True)
-g2.set_categories(Reference(ws_dsh, min_col=2, min_row=23, max_row=22 + NB_G))
-ws_dsh.add_chart(g2, "J83")
+g2.add_data(Reference(ws_dsh, min_col=11, max_col=12, min_row=36, max_row=36 + NB_G), titles_from_data=True)
+g2.set_categories(Reference(ws_dsh, min_col=2, min_row=37, max_row=36 + NB_G))
+ws_dsh.add_chart(g2, "J113")
 
 ws_dsh.sheet_view.showGridLines = False
 ws_dsh.freeze_panes = "B6"
@@ -887,7 +1077,7 @@ F_G_CODE = Font(name=POLICE, size=10, bold=True, color=BLEU_CLAIR)
 def page(nom, titre, contenu):
     ws = gd.create_sheet(nom)
     ws.column_dimensions["A"].width = 3
-    ws.column_dimensions["B"].width = 120
+    ws.column_dimensions["B"].width = 122
     ws.sheet_view.showGridLines = False
     ws.merge_cells("A1:B1")
     c = ws.cell(row=1, column=1, value=titre)
@@ -901,11 +1091,6 @@ def page(nom, titre, contenu):
             c.font, c.fill, c.alignment = F_G_H1, FILL_BLOC, ALIGN_L
             ws.row_dimensions[r].height = 24
             r += 2
-        elif genre == "h2":
-            c = ws.cell(row=r, column=2, value=texte)
-            c.font, c.alignment = F_G_H2, ALIGN_L
-            ws.row_dimensions[r].height = 20
-            r += 1
         elif genre == "code":
             c = ws.cell(row=r, column=2, value=texte)
             c.font, c.fill, c.border = F_G_CODE, PatternFill("solid", fgColor=RES_CALC), BORDURE
@@ -918,7 +1103,7 @@ def page(nom, titre, contenu):
             c = ws.cell(row=r, column=2, value=("•  " if genre == "li" else "") + texte)
             c.font = F_G_P
             c.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
-            ws.row_dimensions[r].height = 15 * max(1, (len(texte) // 110) + 1)
+            ws.row_dimensions[r].height = 15 * max(1, (len(texte) // 112) + 1)
             r += 1
     return ws
 
@@ -926,215 +1111,268 @@ def page(nom, titre, contenu):
 gd.remove(gd.active)
 
 page("À LIRE D'ABORD", "GUIDE UTILISATEUR · gestion des demandes de camions", [
-    ("p", "Ce classeur accompagne le fichier AGL_Gestion_Demandes_Camions.xlsx. Gardez les deux dans le même "
-          "dossier, mais ne les fusionnez pas : l'outil doit rester une base de données propre pour pouvoir "
+    ("p", "Ce classeur accompagne le fichier AGL_Gestion_Demandes_Camions.xlsx. Gardez les deux dans le "
+          "même dossier sans les fusionner : l'outil doit rester une base de données propre pour pouvoir "
           "basculer vers SharePoint plus tard."),
     ("vide", ""),
-    ("h1", "LE CIRCUIT EN QUATRE TEMPS"),
-    ("p", "Le service demandeur remplit sa demande puis la valide. Tant que cette validation n'est pas donnée, "
-          "le Service Matériel ne peut rien saisir : les colonnes d'affectation refusent l'entrée. Une fois la "
-          "demande validée, le Service Matériel affecte ce qu'il peut sur la flotte propre, fait valider ou "
-          "refuser un recours à la sous-traitance pour le reliquat, et détaille chaque camion dans la feuille "
-          "AFFECTATIONS. Quand la mission est terminée, il passe l'activité à clôturée, ce qui libère les "
-          "véhicules et les chauffeurs pour de nouvelles affectations."),
+    ("h1", "LE CIRCUIT EN CINQ TEMPS"),
+    ("p", "Le service demandeur remplit sa demande, son manager la valide. Tant que cette validation n'est "
+          "pas donnée, le Service Matériel ne peut rien saisir. Une fois validée, le Service Matériel "
+          "affecte ce qu'il peut sur la flotte propre, fait valider ou refuser un recours à la "
+          "sous-traitance pour le reliquat, et détaille chaque camion dans AFFECTATIONS. Le demandeur "
+          "contrôle la réception. Quand la mission est terminée, le Service Matériel passe l'activité à "
+          "clôturée, ce qui libère les véhicules et les chauffeurs."),
     ("vide", ""),
     ("h1", "LE CODE COULEUR"),
-    ("li", "Bleu clair : zone du service demandeur. C'est lui qui remplit et qui valide."),
+    ("li", "Bleu clair : zone du service demandeur. Il remplit, son manager valide."),
     ("li", "Vert clair : zone du Service Matériel. Affectation, arbitrage du recours, clôture."),
-    ("li", "Gris clair : calculé automatiquement. N'écrivez rien dedans, vous détruiriez la formule."),
-    ("li", "Gris foncé à droite : zone technique qui fait fonctionner les listes et les contrôles. Laissez-la en place."),
-    ("li", "Jaune : paramètre à régler une fois, comme l'objectif de satisfaction."),
-    ("li", "Orange ou rouge : une alerte. Champ manquant, accès absent, camion non satisfait, objectif raté."),
+    ("li", "Ocre : la réception, contrôlée par le demandeur quand les moyens arrivent."),
+    ("li", "Gris clair : calculé automatiquement, satisfaction et coûts. N'écrivez rien dedans."),
+    ("li", "Gris foncé à droite : zone technique qui fait tourner les listes et les contrôles."),
+    ("li", "Jaune : paramètres. Objectifs de satisfaction, et surtout la grille de coûts."),
     ("vide", ""),
-    ("h1", "LES SEPT FEUILLES"),
+    ("h1", "LES NEUF FEUILLES"),
     ("li", "DEMANDES : une ligne par demande, quel que soit le nombre de camions."),
-    ("li", "AFFECTATIONS : une ligne par camion affecté, donc plusieurs chauffeurs possibles pour une même demande."),
-    ("li", "PARC_CAMIONS : les véhicules, identifiés par leur chrono. Enregistrez-y aussi les véhicules de sous-traitance."),
-    ("li", "CHAUFFEURS : matricule, nom et prénoms, téléphone, accès."),
-    ("li", "SCHEMA : l'organigramme services et sous-services qui pilote les listes en cascade."),
-    ("li", "REFERENTIELS : les autres listes, les statuts bloquants et les objectifs par service."),
-    ("li", "DASHBOARD : les indicateurs et les graphiques. Aucune saisie."),
+    ("li", "AFFECTATIONS : une ligne par camion affecté, donc plusieurs chauffeurs possibles par demande."),
+    ("li", "PARC_CAMIONS : les véhicules, identifiés par leur chrono. Les véhicules de sous-traitance s'y enregistrent aussi."),
+    ("li", "CHAUFFEURS : matricule, nom et prénoms, téléphone, catégorie, accès."),
+    ("li", "SCHEMA : l'organigramme services et sous-services, qui pilote les listes en cascade."),
+    ("li", "REFERENTIELS : les listes, les statuts bloquants, les motifs, les centres de coût, les objectifs."),
+    ("li", "COUTS : la grille de coûts standards et les jours fériés. À remplir par le contrôle de gestion."),
+    ("li", "ETAT_TRANSPORTEURS : le récapitulatif par sous-traitant, pièce justificative de facturation."),
+    ("li", "DASHBOARD : les indicateurs, les coûts, les motifs et les graphiques. Aucune saisie."),
     ("vide", ""),
     ("h1", "PROTECTION DES FEUILLES"),
-    ("p", "DEMANDES et AFFECTATIONS sont protégées sans mot de passe : les colonnes calculées sont verrouillées, "
-          "tout le reste s'édite normalement. Vous pouvez trier, filtrer, insérer et supprimer des lignes. Pour "
-          "toucher à une colonne calculée, passez par Révision puis Ôter la protection de la feuille, et remettez "
-          "la protection ensuite."),
+    ("p", "DEMANDES et AFFECTATIONS sont protégées sans mot de passe : les colonnes calculées sont "
+          "verrouillées, tout le reste s'édite normalement. Vous pouvez trier, filtrer, insérer et "
+          "supprimer des lignes. Pour toucher à une colonne calculée, passez par Révision puis Ôter la "
+          "protection, et remettez-la ensuite."),
 ])
 
-page("PAS À PAS", "SAISIR, VALIDER, AFFECTER, CLÔTURER", [
+page("PAS À PAS", "SAISIR, VALIDER, AFFECTER, RECEVOIR, CLÔTURER", [
     ("h1", "ÉTAPE 1 · LE SERVICE DEMANDEUR REMPLIT"),
-    ("p", "Ouvrez DEMANDES et placez-vous sur la première ligne vide de la zone bleue."),
-    ("li", "Saisissez la date de la demande en colonne B. Le numéro apparaît tout seul en colonne A, au format DEM-2026-0001."),
-    ("li", "Choisissez votre service en colonne C, puis votre sous-service en colonne D. La liste des sous-services s'adapte au service choisi."),
-    ("li", "Renseignez le demandeur, la date et l'heure du besoin, la destination, la priorité, le type de besoin."),
-    ("li", "Choisissez le type de véhicule en colonne K, puis répondez à la question de l'attelage en colonne L. Elle ne propose Oui ou Non que pour un tracteur ; pour tout autre type elle propose Sans objet."),
-    ("li", "Colonne M, le type de rac. Elle ne propose une vraie liste que si vous avez répondu Oui à l'attelage."),
-    ("li", "Colonne N, le nombre de camions. Zéro et vide sont refusés : une demande porte au minimum sur un camion."),
+    ("li", "Date de la demande en colonne B. Le numéro apparaît seul en colonne A, au format DEM-2026-0001."),
+    ("li", "Service en colonne C, puis sous-service en colonne D. La liste des sous-services suit le service choisi."),
+    ("li", "Centre de coût en colonne F. C'est la clé d'imputation des charges, ne la laissez pas vide."),
+    ("li", "Date du besoin, shift Jour ou Nuit, et nombre de shifts. Le coût se calcule sur ces trois éléments."),
+    ("li", "Destination, priorité, type de besoin."),
+    ("li", "Type de véhicule, puis la question de l'attelage. Elle ne propose Oui ou Non que pour un tracteur."),
+    ("li", "Type de rac, si l'attelage est à Oui."),
+    ("li", "Nombre de camions. Zéro et vide sont refusés."),
+    ("p", "La colonne Q affiche le coût matériel estimé dès que le type de véhicule, le shift et le nombre "
+          "de camions sont renseignés. Le demandeur voit donc ce que sa demande va coûter avant de la soumettre."),
     ("vide", ""),
-    ("h1", "ÉTAPE 2 · LE DEMANDEUR VALIDE"),
-    ("p", "Deux colonnes grises vous accompagnent. « Demande complète ? » passe au vert dès que tout est rempli. "
-          "« Champs manquants » liste nommément ce qui bloque encore, par exemple Destination ; Priorité ; Nb camions (min 1)."),
-    ("p", "Tant que la demande est incomplète, la colonne Q ne propose que Non. Complétez ce que la colonne des "
-          "champs manquants vous indique, et Oui devient disponible. C'est cette validation qui ouvre le dossier "
-          "au Service Matériel."),
+    ("h1", "ÉTAPE 2 · LE MANAGER VALIDE"),
+    ("p", "Deux colonnes grises accompagnent la saisie. « Demande complète ? » passe au vert quand tout est "
+          "rempli. « Champs manquants » liste nommément ce qui bloque, par exemple Centre de coût ; Shift ; "
+          "Nb camions (min 1)."),
+    ("p", "Tant qu'un champ manque, la colonne T ne propose que Non. Le manager renseigne ensuite son nom et "
+          "la date de validation. C'est ce Oui qui ouvre le dossier au Service Matériel et fait apparaître la "
+          "demande dans la liste de la feuille AFFECTATIONS."),
     ("vide", ""),
     ("h1", "ÉTAPE 3 · LE SERVICE MATÉRIEL AFFECTE"),
-    ("li", "Colonne R, le nombre de camions couverts sur la flotte propre. La saisie est refusée si la demande n'est pas validée."),
-    ("li", "Colonne S, l'outil répond tout seul : recours à la sous-traitance nécessaire ou non. La case passe en orange quand la flotte propre ne suffit pas."),
-    ("li", "Colonne T, vous tranchez : Oui, Non, En attente ou Sans objet. Cette colonne est bloquée elle aussi tant que la demande n'est pas validée."),
-    ("li", "Colonne U, le nombre de camions sous-traités. Deux conditions : demande validée et recours à Oui. Si le recours est refusé, laissez 0. La demande se clôt sur le taux obtenu avec la seule flotte propre."),
-    ("li", "Colonnes Y à AE, tout est automatique. Colonne AF, un contrôle vous signale si le nombre de lignes d'affectation ne correspond pas au total déclaré."),
+    ("li", "Colonne W, les camions couverts sur la flotte propre. Saisie refusée si la demande n'est pas validée."),
+    ("li", "Colonne X, l'outil répond seul : recours à la sous-traitance nécessaire ou non."),
+    ("li", "Colonne Y, l'arbitrage : Oui, Non, En attente ou Sans objet."),
+    ("li", "Colonne Z, les camions sous-traités. Deux conditions : demande validée et recours à Oui."),
+    ("li", "Colonne AA, le montant facturé par le transporteur, si vous le connaissez. Il remplace alors le coût standard dans le calcul."),
+    ("li", "Colonne AB, le motif de non-satisfaction. Il devient obligatoire dès qu'il manque un camion, et la case rougit tant qu'il n'est pas saisi."),
     ("vide", ""),
     ("h1", "ÉTAPE 4 · LE DÉTAIL DES CAMIONS"),
-    ("p", "Dans AFFECTATIONS, créez une ligne par camion. Trois camions sur une demande, trois lignes portant le même numéro."),
-    ("li", "Colonne A, le numéro de demande. La liste ne propose que les demandes validées par leur demandeur."),
-    ("li", "Colonne D, le chrono du véhicule. L'immatriculation, le type et le statut remontent seuls du parc."),
-    ("li", "Colonne J, le matricule du chauffeur. Le nom et le téléphone remontent seuls du référentiel."),
-    ("li", "Colonnes M et N, pour un chauffeur de sous-traitance qui n'est pas au référentiel. Laissez alors la colonne J vide."),
-    ("li", "Colonnes O, P et Q, les accès CIT, ATL et PAA. Trois valeurs : Oui, Non, Accès journalier."),
-    ("li", "Colonne S, le contrôle de l'affectation. Il affiche OK en vert, ou la raison exacte du problème en rouge."),
+    ("p", "Dans AFFECTATIONS, une ligne par camion. Trois camions sur une demande, trois lignes portant le même numéro."),
+    ("li", "Colonne A, le numéro de demande. La liste ne propose que les demandes validées."),
+    ("li", "Colonne E, le chrono du véhicule. Immatriculation, type, statut et shift remontent seuls."),
+    ("li", "Colonne K, le matricule du chauffeur. Nom, téléphone et catégorie remontent du référentiel."),
+    ("li", "Colonnes P à R, pour un chauffeur de sous-traitance absent du référentiel. Laissez alors la colonne K vide."),
+    ("li", "Colonnes S, T et U, les accès CIT, ATL et PAA."),
+    ("li", "Colonne V, la date de saisie. C'est elle qui détecte une régularisation."),
+    ("li", "Colonne W, le coût de main d'œuvre, calculé sur la catégorie du chauffeur, le nombre de shifts et le fait que le jour soit férié ou non."),
+    ("li", "Colonne Z, le contrôle. OK en vert, ou la raison du problème en rouge."),
     ("vide", ""),
-    ("h1", "ÉTAPE 5 · CLÔTURER L'ACTIVITÉ"),
-    ("p", "Quand la mission est terminée, passez la colonne W de DEMANDES à Oui. Les véhicules et les chauffeurs "
-          "rattachés à cette demande redeviennent aussitôt disponibles et réapparaissent dans les listes de la "
-          "feuille AFFECTATIONS. Sans cette clôture, ils restent engagés et personne ne peut les réaffecter."),
+    ("h1", "ÉTAPE 5 · RÉCEPTION ET CLÔTURE"),
+    ("p", "Les trois colonnes ocre permettent au demandeur de dire si les moyens sont arrivés et s'ils sont "
+          "conformes. Un Non passe en rouge et sert de base à une demande de moyens complémentaires."),
+    ("p", "Quand la mission est terminée, passez la colonne AD de DEMANDES à Oui. Véhicules et chauffeurs "
+          "redeviennent disponibles et réapparaissent dans les listes. Sans cette clôture, ils restent engagés."),
+])
+
+page("COÛTS", "REMPLIR LA GRILLE DE COÛTS ET LIRE LES ÉCARTS", [
+    ("h1", "CE QU'IL FAUT REMPLIR, UNE FOIS"),
+    ("p", "Tout se passe dans la feuille COUTS, sur les cellules jaunes. Trois blocs."),
+    ("li", "Coût matériel par shift : une ligne par type de véhicule, un coût pour le shift de jour, un pour le shift de nuit. Les types se recopient seuls depuis REFERENTIELS."),
+    ("li", "Coût main d'œuvre : une ligne par catégorie de chauffeur, un coût en jour ouvré, un en jour férié."),
+    ("li", "Jours fériés : la date et son libellé. C'est cette liste qui déclenche le tarif férié."),
+    ("p", "Tant que la grille est vide, tous les coûts valent zéro et le reste de l'outil fonctionne "
+          "normalement. Vous pouvez donc démarrer sans elle et la remplir plus tard."),
+    ("vide", ""),
+    ("h1", "LA RÈGLE D'IMPUTATION DES RACS"),
+    ("p", "Reprise de l'ancien système : le coût des racs et des remorques est porté par le tracteur. "
+          "Laissez donc les lignes Rac à zéro dans la grille, sinon le coût sera compté deux fois."),
+    ("vide", ""),
+    ("h1", "CE QUE L'OUTIL CALCULE"),
+    ("code", "Coût matériel estimé  =  camions demandés × coût du type sur le shift × nombre de shifts"),
+    ("code", "Coût réel flotte propre  =  camions propres × coût du type sur le shift × nombre de shifts"),
+    ("code", "Coût réel sous-traitance  =  montant facturé si renseigné, sinon camions sous-traités × coût standard"),
+    ("code", "Coût main d'œuvre  =  somme des lignes d'affectation de la demande"),
+    ("code", "Écart coût matériel  =  coût réel matériel − coût estimé"),
+    ("vide", ""),
+    ("p", "Un écart négatif signifie que la demande a coûté moins que prévu, en général parce qu'elle n'a "
+          "pas été satisfaite en totalité. Un écart positif signale une sur-affectation ou une facture de "
+          "sous-traitance supérieure au coût standard. C'est ce deuxième cas qui mérite un regard."),
+    ("vide", ""),
+    ("h1", "L'ÉTAT PAR TRANSPORTEUR"),
+    ("p", "La feuille ETAT_TRANSPORTEURS récapitule, pour chaque sous-traitant, le nombre de véhicules "
+          "engagés, ceux encore sur des activités non clôturées, et les coûts imputés. Elle sert de pièce "
+          "justificative à joindre à la validation de ses factures. Le détail ligne à ligne s'obtient en "
+          "filtrant la feuille AFFECTATIONS sur la colonne du transporteur."),
+    ("p", "Les montants affichés sont ceux du référentiel interne AGL. Ils objectivent l'utilisation, ils ne "
+          "remplacent pas le montant facturé."),
 ])
 
 page("BLOCAGES", "LES MESSAGES DE BLOCAGE ET COMMENT LES LEVER", [
-    ("h1", "IMPOSSIBLE, DÉJÀ AFFECTÉ"),
-    ("p", "Vous avez saisi un chrono qui figure déjà sur une ligne d'affectation rattachée à une demande non "
-          "clôturée. Un véhicule ne peut pas servir deux missions en même temps. Pour le libérer, retrouvez la "
-          "demande en cours et passez sa colonne « Activité clôturée ? » à Oui. Le chrono réapparaît "
-          "immédiatement dans la liste."),
-    ("vide", ""),
-    ("h1", "IMPOSSIBLE, STATUT VÉHICULE BLOQUANT"),
-    ("p", "Le véhicule porte un statut marqué NON dans la colonne « Affectable ? » de la feuille REFERENTIELS. "
-          "Par défaut, En mission, En panne, En maintenance et Immobilisé interdisent l'affectation ; seul "
-          "Disponible l'autorise. Deux façons de lever le blocage : corriger le statut du véhicule dans "
-          "PARC_CAMIONS, ou changer la règle dans REFERENTIELS si ce statut ne doit plus être bloquant."),
-    ("vide", ""),
-    ("h1", "IMPOSSIBLE, VÉHICULE ABSENT DU PARC"),
-    ("p", "Le chrono saisi n'existe pas dans PARC_CAMIONS. Enregistrez-y le véhicule, y compris s'il appartient "
-          "à un sous-traitant : c'est la seule façon de garder une trace de ce qui a roulé et de contrôler les "
-          "doubles affectations."),
-    ("vide", ""),
-    ("h1", "IMPOSSIBLE, CHAUFFEUR DÉJÀ AFFECTÉ"),
-    ("p", "Le contrôle porte d'abord sur le matricule, puis sur le nom et prénoms quand le matricule est vide. "
-          "Un chauffeur engagé sur une demande non clôturée ne peut pas être affecté ailleurs. Clôturez "
-          "l'activité en cours pour le libérer. Si le message apparaît alors que le chauffeur est bien libre, "
-          "vérifiez qu'il n'est pas saisi deux fois sous des orthographes différentes."),
-    ("vide", ""),
     ("h1", "IMPOSSIBLE DE VALIDER, DEMANDE INCOMPLÈTE"),
-    ("p", "La colonne Q ne propose Oui que lorsque tous les champs obligatoires sont remplis. La colonne "
-          "« Champs manquants » vous dit lesquels. Le type de rac n'est exigé que si l'attelage est à Oui."),
+    ("p", "La colonne T ne propose Oui que lorsque tous les champs obligatoires sont remplis. La colonne "
+          "« Champs manquants » dit lesquels. Le type de rac n'est exigé que si l'attelage est à Oui."),
     ("vide", ""),
     ("h1", "DEMANDE NON VALIDÉE"),
-    ("p", "Vous essayez d'affecter sur une demande que son demandeur n'a pas encore validée. C'est volontaire : "
-          "le Service Matériel ne travaille que sur des demandes complètes. Demandez au service concerné de "
-          "passer sa colonne Q à Oui."),
+    ("p", "Vous essayez d'affecter sur une demande que le manager du service n'a pas encore validée. "
+          "C'est volontaire : le Service Matériel ne travaille que sur des demandes complètes."),
+    ("vide", ""),
+    ("h1", "IMPOSSIBLE, DÉJÀ AFFECTÉ"),
+    ("p", "Le chrono figure déjà sur une ligne d'affectation rattachée à une demande non clôturée. Un "
+          "véhicule ne sert pas deux missions à la fois. Retrouvez la demande en cours et passez sa colonne "
+          "« Activité clôturée ? » à Oui : le chrono réapparaît immédiatement dans la liste."),
+    ("vide", ""),
+    ("h1", "IMPOSSIBLE, STATUT VÉHICULE BLOQUANT"),
+    ("p", "Le véhicule porte un statut marqué NON dans la colonne « Affectable ? » de REFERENTIELS. Par "
+          "défaut, seul Disponible autorise l'affectation. Corrigez le statut dans PARC_CAMIONS, ou changez "
+          "la règle dans REFERENTIELS."),
+    ("vide", ""),
+    ("h1", "IMPOSSIBLE, VÉHICULE ABSENT DU PARC"),
+    ("p", "Le chrono n'existe pas dans PARC_CAMIONS. Enregistrez-y le véhicule, y compris s'il appartient à "
+          "un sous-traitant : c'est la seule façon de tracer ce qui a roulé et de contrôler les doubles affectations."),
+    ("vide", ""),
+    ("h1", "IMPOSSIBLE, CHAUFFEUR DÉJÀ AFFECTÉ"),
+    ("p", "Le contrôle porte d'abord sur le matricule, puis sur le nom et prénoms quand le matricule est "
+          "vide. Clôturez l'activité en cours pour libérer le chauffeur. Si le message apparaît alors qu'il "
+          "est libre, vérifiez qu'il n'est pas saisi deux fois sous des orthographes différentes."),
+    ("vide", ""),
+    ("h1", "AFFECTATION RÉGULARISÉE APRÈS LA DATE DU BESOIN"),
+    ("p", "Ce message n'est pas un blocage, c'est un signalement en orange. Il apparaît quand la date de "
+          "saisie est postérieure à la date du besoin. La saisie reste acceptée, et c'est délibéré : "
+          "l'application qui a précédé cet outil fermait la saisie dès le shift démarré, les agents ont "
+          "cessé d'enregistrer, et un mois entier d'utilisation réelle a été perdu pour le contrôle de "
+          "gestion. Mieux vaut une donnée en retard qu'une donnée absente."),
+    ("p", "Le tableau de bord suit le taux de régularisation. C'est un indicateur de discipline de saisie : "
+          "plus il monte, moins les affectations sont enregistrées au moment où elles se produisent."),
+    ("vide", ""),
+    ("h1", "MOTIF ATTENDU"),
+    ("p", "Dès qu'il manque un camion, la colonne du motif rougit et sa liste s'ouvre. Le motif alimente "
+          "l'analyse du tableau de bord : il permet de savoir si l'on manque de flotte, si le matériel est "
+          "immobilisé, ou si le besoin technique n'est simplement pas couvert par la flotte AGL."),
     ("vide", ""),
     ("h1", "ÉCART DANS LE CONTRÔLE DES AFFECTATIONS"),
-    ("p", "La colonne AF de DEMANDES compare le nombre de lignes saisies dans AFFECTATIONS au total de camions "
-          "déclaré. Un écart signale soit une ligne d'affectation oubliée, soit un total mal saisi. C'est le "
-          "garde-fou contre les affectations fantômes."),
+    ("p", "La colonne AU de DEMANDES compare le nombre de lignes saisies dans AFFECTATIONS au total de "
+          "camions déclaré. Un écart signale une ligne oubliée ou un total mal saisi."),
 ])
 
 page("LISTES ET RÉFÉRENTIELS", "FAIRE ÉVOLUER LES LISTES", [
     ("h1", "AJOUTER UN SERVICE OU UN SOUS-SERVICE"),
-    ("p", "Feuille SCHEMA, colonnes A et B. Une ligne par couple service et sous-service. Ajoutez votre ligne à "
-          "la suite des autres, sans laisser de trou, et les listes déroulantes de DEMANDES se mettent à jour "
-          "immédiatement. Les colonnes C et D se remplissent seules, ainsi que toute la zone grisée à partir de "
-          "la colonne F. Ne touchez ni à l'une ni à l'autre."),
-    ("p", "Un service sans sous-service, comme Mission ou Oil & Gaz, prend la valeur Général en colonne B. "
-          "L'outil gère jusqu'à douze services et vingt sous-services par service."),
+    ("p", "Feuille SCHEMA, colonnes A et B. Une ligne par couple service et sous-service, à la suite des "
+          "autres, sans trou. Les listes déroulantes de DEMANDES se mettent à jour immédiatement. Les "
+          "colonnes C et D et toute la zone grisée à partir de F se remplissent seules."),
+    ("p", "Un service sans sous-service prend la valeur Général. L'outil gère douze services et vingt "
+          "sous-services par service."),
     ("vide", ""),
     ("h1", "AJOUTER UN TYPE DE VÉHICULE"),
-    ("p", "Feuille REFERENTIELS, colonne A. Écrivez le libellé à la suite, puis mettez OUI ou NON en colonne B "
-          "selon que ce type peut être attelé à une rac. C'est cette colonne qui déclenche la question de "
-          "l'attelage dans DEMANDES."),
+    ("p", "Feuille REFERENTIELS, colonne A. Mettez ensuite OUI ou NON en colonne B selon qu'il peut être "
+          "attelé à une rac. Le type apparaît aussitôt dans la feuille COUTS, il ne reste qu'à saisir son coût."),
     ("vide", ""),
     ("h1", "RENDRE UN STATUT DE VÉHICULE BLOQUANT OU NON"),
-    ("p", "Colonnes H et I de REFERENTIELS. La colonne H liste les statuts, la colonne I dit si le véhicule "
-          "reste affectable. Un statut marqué NON retire aussitôt le véhicule de la liste proposée dans "
-          "AFFECTATIONS. Un statut absent du référentiel est considéré comme affectable."),
+    ("p", "Colonnes H et I de REFERENTIELS. Un statut marqué NON retire le véhicule de la liste proposée "
+          "dans AFFECTATIONS. Un statut absent du référentiel est considéré comme affectable."),
+    ("vide", ""),
+    ("h1", "LES CENTRES DE COÛT ET LES MOTIFS"),
+    ("p", "Colonne Q de REFERENTIELS pour les centres de coût : remplacez la valeur d'exemple par vos vrais "
+          "centres analytiques, c'est la clé d'imputation. Colonne O pour les motifs de non-satisfaction, "
+          "que vous pouvez enrichir selon ce que vous voulez pouvoir analyser."),
     ("vide", ""),
     ("h1", "LES AUTRES LISTES"),
-    ("p", "Chaque colonne de REFERENTIELS alimente une liste déroulante et s'étend dès que vous ajoutez une "
-          "ligne. Types de rac, priorités, types de besoin, modes d'affectation, statuts d'accès, transporteurs, "
-          "destinations, validation du recours. La seule règle est de ne pas laisser de ligne vide au milieu "
-          "d'une liste, sinon elle s'arrête là."),
-    ("p", "Les statuts d'accès sont limités à trois valeurs : Oui, Non, Accès journalier. Aucune date de "
-          "validité n'est gérée, ni pour les camions ni pour les chauffeurs."),
+    ("p", "Chaque colonne de REFERENTIELS alimente une liste et s'étend dès que vous ajoutez une ligne. "
+          "Types de rac, priorités, types de besoin, modes d'affectation, statuts d'accès, transporteurs, "
+          "destinations, shifts, catégories de chauffeur. Ne laissez pas de ligne vide au milieu d'une liste."),
+    ("p", "Les statuts d'accès restent limités à trois valeurs : Oui, Non, Accès journalier. Aucune date de "
+          "validité n'est gérée."),
     ("vide", ""),
     ("h1", "LES OBJECTIFS DE SATISFACTION"),
-    ("p", "Colonnes O et P de REFERENTIELS, sur fond jaune. Une ligne par service avec le taux visé. La DST y "
-          "figure à 85 %. Le DASHBOARD reprend ces valeurs, calcule l'écart et affiche Atteint ou Non atteint. "
-          "Un service sans objectif n'est simplement pas noté."),
+    ("p", "Colonnes S et T de REFERENTIELS, sur fond jaune. Une ligne par service avec le taux visé. La DST "
+          "y figure à 85 %. Le DASHBOARD calcule l'écart et affiche Atteint ou Non atteint."),
 ])
 
 page("RÈGLES DE CALCUL", "CE QUE L'OUTIL CALCULE, ET COMMENT", [
     ("h1", "LES SIX FORMULES DE SATISFACTION"),
-    ("code", "Total camions affectés  =  camions propres affectés + camions sous-traités"),
-    ("code", "Camions non satisfaits  =  camions demandés − total camions affectés   (jamais négatif)"),
-    ("code", "Satisfaction flotte propre  =  camions propres affectés ÷ camions demandés"),
-    ("code", "Satisfaction sous-traitance  =  camions sous-traités ÷ camions demandés"),
-    ("code", "Satisfaction globale  =  MIN(100 % ; (propres + sous-traités) ÷ camions demandés)"),
-    ("code", "Taux de recours sous-traitance  =  camions sous-traités ÷ camions demandés"),
+    ("code", "Total camions affectés  =  propres + sous-traités"),
+    ("code", "Camions non satisfaits  =  demandés − affectés, jamais négatif"),
+    ("code", "Satisfaction flotte propre  =  propres ÷ demandés"),
+    ("code", "Satisfaction sous-traitance  =  sous-traités ÷ demandés"),
+    ("code", "Satisfaction globale  =  MIN(100 % ; (propres + sous-traités) ÷ demandés)"),
+    ("code", "Taux de recours sous-traitance  =  sous-traités ÷ demandés"),
     ("vide", ""),
-    ("p", "Seule la satisfaction globale est plafonnée à 100 %. Les autres taux restent bruts, ce qui permet de "
-          "voir une sur-affectation si elle se produit."),
-    ("p", "Satisfaction sous-traitance et taux de recours partagent la même formule, puisque tous deux rapportent "
-          "les camions sous-traités au nombre demandé. Les deux colonnes sont conservées parce qu'elles ne se "
-          "lisent pas de la même façon : l'une mesure ce que la sous-traitance a permis de sauver, l'autre "
-          "mesure la dépendance du service à cette sous-traitance."),
+    ("p", "Seule la satisfaction globale est plafonnée à 100 %. Les autres taux restent bruts, ce qui permet "
+          "de voir une sur-affectation."),
+    ("p", "Satisfaction sous-traitance et taux de recours partagent la même formule. Les deux colonnes sont "
+          "conservées parce qu'elles ne se lisent pas de la même façon : l'une mesure ce que la "
+          "sous-traitance a permis de sauver, l'autre la dépendance du service à cette sous-traitance."),
     ("vide", ""),
     ("h1", "LE STATUT AUTOMATIQUE"),
-    ("li", "Annulée : la colonne V est à Oui. Ce cas passe avant tous les autres."),
-    ("li", "Nouvelle : la demande n'est pas encore validée par son demandeur, ou rien n'a été saisi côté Service Matériel."),
-    ("li", "En traitement : le dossier est ouvert mais aucun camion n'est affecté, ou le recours attend un arbitrage."),
-    ("li", "Affectée : des camions sont affectés et l'arbitrage sur la sous-traitance n'est pas rendu."),
-    ("li", "Partiellement satisfaite : des camions sont affectés, le dossier est clos, mais le compte n'y est pas."),
+    ("li", "Annulée : la colonne AC est à Oui. Ce cas passe avant tous les autres."),
+    ("li", "Nouvelle : la demande n'est pas encore validée, ou rien n'a été saisi côté Service Matériel."),
+    ("li", "En traitement : dossier ouvert, aucun camion affecté, ou recours en attente d'arbitrage."),
+    ("li", "Affectée : des camions sont affectés et l'arbitrage n'est pas rendu."),
+    ("li", "Partiellement satisfaite : des camions sont affectés, le dossier est clos, le compte n'y est pas."),
     ("li", "Satisfaite : le total affecté couvre au moins le nombre demandé."),
     ("vide", ""),
     ("h1", "LE CIRCUIT DU RECOURS À LA SOUS-TRAITANCE"),
-    ("p", "Quand la flotte propre ne couvre pas la demande, la colonne S bascule sur Oui et se colore. Le Service "
-          "Matériel répond en colonne T. Tant que la réponse n'est pas Oui, la colonne U refuse toute valeur "
-          "supérieure à zéro. Un refus arrête le circuit : la demande garde le taux obtenu avec la seule flotte "
-          "propre et son statut devient Partiellement satisfaite, sans autre intervention."),
+    ("p", "Quand la flotte propre ne couvre pas la demande, la colonne X bascule sur Oui et se colore. Le "
+          "Service Matériel répond en colonne Y. Tant que la réponse n'est pas Oui, la colonne Z refuse "
+          "toute valeur supérieure à zéro. Un refus arrête le circuit : la demande garde le taux obtenu avec "
+          "la seule flotte propre et son statut devient Partiellement satisfaite."),
 ])
 
 page("VERS SHAREPOINT", "PRÉPARER LA BASCULE SHAREPOINT, POWER AUTOMATE ET POWER BI", [
     ("h1", "POURQUOI CE FICHIER EST IMPORTABLE"),
-    ("li", "Chaque feuille de données a un en-tête unique sur une seule ligne, sans cellule fusionnée."),
-    ("li", "Une donnée par colonne, un type par colonne, aucune ligne de sous-total au milieu des données."),
-    ("li", "La clé qui relie DEMANDES et AFFECTATIONS est le numéro de demande. Le chrono relie AFFECTATIONS au parc, le matricule relie AFFECTATIONS aux chauffeurs."),
+    ("li", "Un en-tête unique sur une seule ligne, aucune cellule fusionnée dans les données."),
+    ("li", "Une donnée par colonne, un type par colonne, aucun sous-total au milieu des données."),
+    ("li", "Des clés explicites : le numéro de demande relie DEMANDES et AFFECTATIONS, le chrono relie au parc, le matricule aux chauffeurs, le centre de coût à l'analytique."),
     ("li", "Les listes déroulantes correspondent une à une à de futures colonnes de choix SharePoint."),
-    ("li", "Le schéma d'organisation et les référentiels sont isolés dans leurs propres feuilles, donc convertibles en listes SharePoint indépendantes."),
     ("vide", ""),
     ("h1", "LA CIBLE"),
-    ("p", "Six listes SharePoint : Demandes, Affectations, Parc camions, Chauffeurs, Schéma d'organisation, "
-          "Référentiels. La liste Affectations porte des colonnes de recherche vers Demandes, Parc camions et "
-          "Chauffeurs, ce qui remplace les formules de rapprochement actuelles."),
-    ("p", "Power Automate prend en charge ce qui est aujourd'hui manuel : notification au Service Matériel dès "
-          "qu'une demande est validée, demande d'approbation du recours à la sous-traitance envoyée au bon "
-          "responsable, relance sur les activités non clôturées depuis trop longtemps, alerte au demandeur au "
-          "changement de statut."),
-    ("p", "Power BI remplace la feuille DASHBOARD et ajoute ce qu'Excel fait mal : l'historique, les tendances "
-          "mensuelles, le filtrage croisé par service, période, transporteur et chauffeur."),
+    ("p", "Huit listes SharePoint : Demandes, Affectations, Parc camions, Chauffeurs, Schéma "
+          "d'organisation, Référentiels, Coûts, Jours fériés. La liste Affectations porte des colonnes de "
+          "recherche vers Demandes, Parc camions et Chauffeurs."),
+    ("p", "Power Automate prend en charge ce qui est manuel aujourd'hui : notification au Service Matériel "
+          "dès qu'une demande est validée, approbation du recours à la sous-traitance envoyée au bon "
+          "responsable, relance sur les activités non clôturées, alerte au demandeur au changement de statut."),
+    ("p", "Power BI remplace la feuille DASHBOARD et ajoute l'historique, les tendances mensuelles et le "
+          "filtrage croisé par service, période, transporteur, centre de coût et motif."),
     ("vide", ""),
-    ("h1", "CE QUI DEVRA CHANGER À LA MIGRATION"),
-    ("li", "Les colonnes calculées deviennent des colonnes calculées SharePoint ou des champs Power Automate. Les formules Excel ne se transposent pas telles quelles."),
-    ("li", "Le numéro de demande sera généré par SharePoint, pas par une formule de position de ligne."),
-    ("li", "Les listes en cascade se refont côté Power Apps, avec un filtre sur la liste Schéma d'organisation. La zone technique de la feuille SCHEMA n'a plus lieu d'être."),
-    ("li", "La validation par le demandeur et l'arbitrage du recours deviennent de vrais flux d'approbation, avec traçabilité de l'approbateur et horodatage."),
-    ("li", "Les contrôles de double affectation se refont en règles côté Power Apps, ce qui permettra un message contextuel plus riche qu'une alerte de validation Excel."),
+    ("h1", "CE QUE L'ANCIENNE APPLICATION NOUS A APPRIS"),
+    ("p", "L'application POOL MATÉRIEL portait déjà la maille shift, les coûts standards, l'approbation par "
+          "le manager et la fin d'opération qui libère les engins. Elle a cessé d'être utilisée non pour un "
+          "défaut technique mais parce que ses règles ont été jugées trop contraignantes sur le terrain. "
+          "Les affectations ont arrêté d'être saisies, et les charges sont restées sur le service qui "
+          "fournissait les moyens."),
+    ("p", "Trois choix de cet outil en découlent directement. La saisie tardive reste possible et se "
+          "signale au lieu d'être refusée. Le taux de régularisation mesure la discipline plutôt que de la "
+          "contraindre. Et la grille de coûts peut rester vide sans empêcher l'outil de fonctionner, pour "
+          "que la mise en route ne dépende pas d'un chantier de contrôle de gestion."),
     ("vide", ""),
-    ("h1", "LIMITES DE LA VERSION EXCEL"),
+    ("h1", "LIMITES CONNUES"),
     ("li", "Cinq cents lignes de demandes et cinq cents lignes d'affectations sont préformatées. Au-delà, il faut recopier les formules vers le bas."),
-    ("li", "Excel n'autorise qu'une règle de validation par cellule. La liste des chronos ne propose donc que les véhicules libres et affectables, et le message de blocage ne peut pas nommer la cause précise. C'est la colonne « Contrôle de l'affectation » qui le fait."),
-    ("li", "Pas de gestion des accès simultanés : deux personnes ne peuvent pas saisir en même temps sans passer par Excel Online ou SharePoint."),
-    ("li", "Pas d'historique des modifications, pas de trace de qui a validé ou clôturé quoi."),
+    ("li", "Une demande porte un seul type de véhicule. Un besoin mixte tracteur et rac se saisit avec l'attelage ; deux types réellement différents demandent deux lignes de demande."),
+    ("li", "Excel n'accepte qu'une règle de validation par cellule. La liste des chronos ne propose que les véhicules libres, et le message de refus ne nomme pas la cause précise. La colonne de contrôle s'en charge."),
+    ("li", "La disponibilité d'un véhicule se gère par la clôture d'activité, pas par le shift. Un véhicule reste engagé jusqu'à ce que quelqu'un clôture, même si le shift est terminé."),
+    ("li", "Pas de saisie simultanée à plusieurs sans Excel Online ou SharePoint, pas d'historique des modifications."),
 ])
 
 CHEMIN_GUIDE = os.path.join(RACINE, "AGL_Guide_Utilisateur.xlsx")
