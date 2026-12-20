@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formulaire inventaire</title>
+<meta name="claude:search" content="Formulaire de saisie pour l'inventaire des pièces des tracteurs et remorques d'une flotte de transport. On choisit le type, on tape le chrono avec suggestions tirées de la base Google Sheets, puis on répond Oui ou Non aux seules pièces manquantes. Oui devient X et Non devient +. Aussi appelé fiche de contrôle ou saisie de contrôle documentaire.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* Mise en page : une colonne étroite, une seule carte, les étapes s'empilent. */
+:root{
+  --ink:#16222b;
+  --muted:#5b6b76;
+  --paper:#f3f5f4;
+  --card:#ffffff;
+  --line:#d3dbd8;
+  --accent:#0f5c63;
+  --accent-ink:#ffffff;
+  --ok:#1b7a3d;
+  --ok-bg:#e3f3e8;
+  --no:#a33a12;
+  --no-bg:#fbe9df;
+  --font-display:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;
+  --font-body:"Barlow",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --ink:#e8eeeb;--muted:#9fb0a9;--paper:#101a1d;--card:#182428;--line:#2b3b40;
+  --accent:#4fb3bb;--accent-ink:#06191c;--ok:#6fd08c;--ok-bg:#183a25;--no:#f1a47f;--no-bg:#40241a;color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --ink:#e8eeeb;--muted:#9fb0a9;--paper:#101a1d;--card:#182428;--line:#2b3b40;
+  --accent:#4fb3bb;--accent-ink:#06191c;--ok:#6fd08c;--ok-bg:#183a25;--no:#f1a47f;--no-bg:#40241a;color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:400 17px/1.4 var(--font-body);padding:20px 16px 48px}
+main{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font:700 28px/1.1 var(--font-display);margin:0;letter-spacing:.2px;text-wrap:balance}
+.sub{color:var(--muted);font-size:14px;margin:4px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:18px}
+fieldset{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:8px}
+legend,.lbl{font:600 15px/1.2 var(--font-display);text-transform:uppercase;letter-spacing:.8px;color:var(--muted);padding:0;margin-bottom:2px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{display:flex;align-items:center;justify-content:center;min-height:48px;border:1.5px solid var(--line);border-radius:8px;font-weight:600;cursor:pointer;background:var(--card);padding:0 10px;text-align:center}
+.seg input:checked+label{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.seg input:focus-visible+label{outline:3px solid var(--accent);outline-offset:2px}
+.seg.yn input[value="oui"]:checked+label{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.seg.yn input[value="non"]:checked+label{background:var(--no-bg);border-color:var(--no);color:var(--no)}
+input[type=text],textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:8px;padding:12px 12px;min-height:48px}
+textarea{min-height:76px;resize:vertical}
+input[type=text]:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.sugg{display:flex;flex-direction:column;border:1.5px solid var(--line);border-radius:8px;overflow:hidden}
+.sugg button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;gap:12px;padding:12px;min-height:48px;align-items:center;cursor:pointer;border-top:1px solid var(--line)}
+.sugg button:first-child{border-top:0}
+.sugg button:hover,.sugg button:focus-visible{background:var(--paper);outline:none;box-shadow:inset 3px 0 0 var(--accent)}
+.sugg b{font:700 20px/1 var(--font-display);letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.sugg span{color:var(--muted);font-size:14px;text-align:right}
+.veh{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--paper);border-radius:8px;padding:12px 14px}
+.veh b{font:700 24px/1 var(--font-display);letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.veh span{color:var(--muted);font-size:14px;text-align:right}
+.veh button{all:unset;cursor:pointer;color:var(--accent);font-weight:600;font-size:14px;text-decoration:underline;padding:6px}
+.piece{display:grid;grid-template-columns:1fr 150px;gap:10px;align-items:center}
+.piece .name{font-weight:500}
+.legend{color:var(--muted);font-size:13px;margin:0}
+.note{background:var(--ok-bg);color:var(--ok);border-radius:8px;padding:12px 14px;font-weight:500}
+.err{background:var(--no-bg);color:var(--no);border-radius:8px;padding:12px 14px;font-weight:500}
+.info{color:var(--muted);font-size:14px}
+button.go{font:600 18px/1 var(--font-display);text-transform:uppercase;letter-spacing:1px;background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;min-height:54px;cursor:pointer}
+button.go:disabled{opacity:.4;cursor:not-allowed}
+button.go:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+@media (max-width:380px){.piece{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Inventaire des pièces</h1>
+    <p class="sub" id="baseinfo">Connexion à la base…</p>
+  </header>
+
+  <div id="status" aria-live="polite"></div>
+
+  <form class="card" id="form" autocomplete="off">
+    <fieldset>
+      <legend>Type de matériel</legend>
+      <div class="seg" id="typeseg">
+        <input type="radio" name="type" id="type-TRACTEUR" value="TRACTEUR"><label for="type-TRACTEUR">Tracteur</label>
+        <input type="radio" name="type" id="type-REMORQUE" value="REMORQUE"><label for="type-REMORQUE">Remorque</label>
+      </div>
+    </fieldset>
+
+    <div id="chronoBlock" hidden>
+      <label class="lbl" for="chrono">Chrono</label>
+      <input type="text" id="chrono" inputmode="numeric" placeholder="Tapez les premiers chiffres, ex. 4119" aria-controls="sugg">
+      <div class="sugg" id="sugg" hidden></div>
+    </div>
+
+    <div id="vehBlock" hidden>
+      <div class="veh"><div><div class="lbl">Chrono</div><b id="vchrono"></b></div><div><span id="vinfo"></span><br><button type="button" id="change">Changer</button></div></div>
+    </div>
+
+    <fieldset id="piecesBlock" hidden>
+      <legend id="piecesLegend">Pièces à renseigner</legend>
+      <div id="pieces" style="display:flex;flex-direction:column;gap:12px"></div>
+      <p class="legend">Oui s'enregistre X. Non s'enregistre +.</p>
+    </fieldset>
+    <div id="nothing" class="note" hidden>Toutes les pièces de ce véhicule sont déjà renseignées. Rien à saisir.</div>
+
+    <div id="extra" hidden style="display:flex;flex-direction:column;gap:18px">
+      <div>
+        <label class="lbl" for="comment">Commentaire (facultatif)</label>
+        <textarea id="comment" rows="3"></textarea>
+      </div>
+      <fieldset>
+        <legend>Site</legend>
+        <div class="seg">
+          <input type="radio" name="site" id="site-Vridi" value="Vridi"><label for="site-Vridi">Vridi</label>
+          <input type="radio" name="site" id="site-Yopougon" value="Yopougon"><label for="site-Yopougon">Yopougon</label>
+        </div>
+      </fieldset>
+      <button type="submit" class="go" id="save" disabled>Enregistrer</button>
+    </div>
+  </form>
+</main>
+
+<script>
+(function(){
+"use strict";
+var SHEET_ID="13C6gp98M8cTTJb9v-t22tOliNb5EVYhCyr_DBNeGw1w";
+var SERVER="Google Sheets";
+// col = numéro de colonne dans la feuille (A=1). La base garde sa structure d'origine.
+var TYPES={
+  TRACTEUR:{label:"tracteur",comCol:13,siteCol:15,pieces:[["CS","Carte de stationnement",6],["CG","Carte grise",7],["CT","Carte de transport",8],["V","Vignette",9],["A","Assurance",10],["R","Récépissé d'immatriculation",11],["AU","Autorisation de circuler",12]]},
+  REMORQUE:{label:"remorque",comCol:14,siteCol:16,pieces:[["PAT","Patente",6],["CS","Carte de stationnement",7],["CG","Carte grise",8],["CT","Carte de transport",9],["V","Vignette",10],["A","Assurance",11],["R","Récépissé d'immatriculation",12],["AU","Autorisation de circuler",13]]}
+};
+var $=function(id){return document.getElementById(id)};
+var mcp=null, lists={}, cur={type:null,vehicle:null,remaining:[]};
+
+function colLetter(n){var s="";while(n>0){var m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s}
+function clean(v){return v==null?"":String(v).trim()}
+function filled(v){var u=clean(v).toUpperCase();return u==="X"||u==="+"}
+function asText(v){return /^[=+\-@]/.test(v)?"'"+v:v} // évite qu'un + soit lu comme une formule
+function payloadOf(res){
+  var p=res&&res.payload;
+  if(typeof p==="string"){try{p=JSON.parse(p)}catch(e){}}
+  if((p==null||typeof p==="string")&&res&&res.content&&res.content[0]&&res.content[0].text){try{p=JSON.parse(res.content[0].text)}catch(e){}}
+  return p;
+}
+function say(kind,text){
+  var s=$("status");s.textContent="";
+  if(!text)return;
+  var d=document.createElement("div");d.className=kind;d.textContent=text;s.appendChild(d);
+}
+function explain(e){
+  var c=e&&e.code;
+  if(c==="server_not_connected")return "Le connecteur Google Sheets n'est pas relié à votre compte Claude. Ajoutez-le dans les réglages de Claude, puis rouvrez cette page.";
+  if(c==="needs_reauth")return "La connexion à Google Sheets a expiré. Reconnectez-la dans les réglages de Claude, puis rouvrez cette page.";
+  if(c==="approval_required")return "Votre autorisation est nécessaire pour utiliser Google Sheets. Ouvrez la page depuis claude.ai et acceptez la demande.";
+  if(c==="tool_error")return "Google Sheets a refusé la demande. Vérifiez que vous avez accès au tableau « BASE INVENTAIRE AGL ».";
+  if(c==="server_unavailable"||c==="upstream_error")return "Google Sheets ne répond pas pour le moment. Rien n'est enregistré tant que vous ne voyez pas « Enregistré ». Réessayez dans un instant.";
+  return "Une erreur est survenue ("+(c||"inconnue")+"). Réessayez.";
+}
+function call(tool,input){return mcp.callTool(SERVER,tool,input,{cache:false})}
+async function readRange(range){
+  var p=payloadOf(await call("get_values",{spreadsheetId:SHEET_ID,range:range}));
+  return (p&&p.values)||[];
+}
+async function writeCell(tab,col,row,val){
+  await call("update_values",{spreadsheetId:SHEET_ID,range:tab+"!"+colLetter(col)+row,values:[[val]]});
+}
+
+/* ---------- chargement de la liste des chronos ---------- */
+async function loadList(type){
+  if(lists[type])return lists[type];
+  var vals=await readRange(type+"!A1:P400");
+  var out=[];
+  vals.forEach(function(r,i){
+    var ch=clean(r[2]);
+    if(/^\d+$/.test(ch))out.push({row:i+1,chrono:ch,immat:clean(r[3]),marque:clean(r[1])});
+  });
+  lists[type]=out;
+  return out;
+}
+
+/* ---------- suggestions ---------- */
+function showSuggestions(){
+  var box=$("sugg"),q=$("chrono").value.replace(/\D/g,"");
+  box.textContent="";
+  if(!cur.type||q.length<2||!lists[cur.type]){box.hidden=true;return}
+  var L=lists[cur.type];
+  var m=L.filter(function(v){return v.chrono.indexOf(q)===0});
+  if(!m.length)m=L.filter(function(v){return v.chrono.indexOf(q)>=0});
+  if(!m.length){
+    var p=document.createElement("div");p.className="info";p.style.padding="12px";p.textContent="Aucun chrono de la base ne correspond.";box.appendChild(p);box.hidden=false;return;
+  }
+  m.slice(0,8).forEach(function(v){
+    var b=document.createElement("button");b.type="button";
+    var n=document.createElement("b");n.textContent=v.chrono;
+    var s=document.createElement("span");s.textContent=[v.immat,v.marque].filter(Boolean).join(" · ");
+    b.appendChild(n);b.appendChild(s);
+    b.addEventListener("click",function(){chooseVehicle(v)});
+    box.appendChild(b);
+  });
+  box.hidden=false;
+}
+
+/* ---------- choix d'un véhicule : on relit la ligne dans la base ---------- */
+async function freshRow(v){
+  var t=TYPES[cur.type];
+  var r=(await readRange(cur.type+"!A"+v.row+":P"+v.row))[0]||[];
+  if(clean(r[2])!==v.chrono)throw {code:"stale"};
+  return r;
+}
+function resetDown(){
+  cur.vehicle=null;cur.remaining=[];
+  ["vehBlock","piecesBlock","nothing","extra"].forEach(function(i){$(i).hidden=true});
+  $("pieces").textContent="";$("comment").value="";
+  update();
+}
+async function chooseVehicle(v,answers){
+  say("","");
+  try{
+    var row=await freshRow(v), t=TYPES[cur.type];
+    cur.vehicle=v;
+    cur.remaining=t.pieces.filter(function(p){return !filled(row[p[2]-1])});
+    $("vchrono").textContent=v.chrono;
+    $("vinfo").textContent=[v.immat,v.marque].filter(Boolean).join(" · ");
+    $("chronoBlock").hidden=true;$("sugg").hidden=true;$("vehBlock").hidden=false;
+    var box=$("pieces");box.textContent="";
+    if(!cur.remaining.length){
+      $("piecesBlock").hidden=true;$("nothing").hidden=false;$("extra").hidden=true;
+    }else{
+      $("nothing").hidden=true;$("piecesBlock").hidden=false;$("extra").hidden=false;
+      $("piecesLegend").textContent=cur.remaining.length===1?"Pièce à renseigner":"Pièces à renseigner";
+      cur.remaining.forEach(function(p){
+        var wrap=document.createElement("div");wrap.className="piece";
+        var nm=document.createElement("div");nm.className="name";nm.textContent=p[1];
+        var seg=document.createElement("div");seg.className="seg yn";
+        ["oui","non"].forEach(function(val){
+          var id="p-"+p[0]+"-"+val;
+          var i=document.createElement("input");i.type="radio";i.name="p-"+p[0];i.id=id;i.value=val;
+          if(answers&&answers[p[0]]===val)i.checked=true;
+          i.addEventListener("change",update);
+          var l=document.createElement("label");l.htmlFor=id;l.textContent=val==="oui"?"Oui":"Non";
+          seg.appendChild(i);seg.appendChild(l);
+        });
+        wrap.appendChild(nm);wrap.appendChild(seg);box.appendChild(wrap);
+      });
+    }
+    update();
+  }catch(e){
+    say("err",e&&e.code==="stale"?"La base a changé depuis le chargement. Rechargez la page.":explain(e));
+  }
+}
+
+/* ---------- état du formulaire ---------- */
+function answers(){
+  var a={};
+  cur.remaining.forEach(function(p){
+    var c=document.querySelector('input[name="p-'+p[0]+'"]:checked');
+    if(c)a[p[0]]=c.value;
+  });
+  return a;
+}
+function siteValue(){var c=document.querySelector('input[name="site"]:checked');return c?c.value:""}
+function update(){
+  var a=answers();
+  var ready=cur.vehicle&&cur.remaining.length>0&&cur.remaining.every(function(p){return a[p[0]]})&&siteValue();
+  $("save").disabled=!ready;
+  if(window.claude&&window.claude.hot&&window.claude.hot.snapshot){
+    window.claude.hot.snapshot(function(){return {type:cur.type,chrono:cur.vehicle?cur.vehicle.chrono:$("chrono").value,picked:!!cur.vehicle,answers:a,comment:$("comment").value,site:siteValue()}});
+  }
+}
+
+/* ---------- enregistrement ---------- */
+async function save(ev){
+  ev.preventDefault();
+  if($("save").disabled)return;
+  $("save").disabled=true;say("","");
+  var v=cur.vehicle,t=TYPES[cur.type],a=answers(),site=siteValue(),com=$("comment").value.trim();
+  try{
+    var row=await freshRow(v);
+    var done=[],skipped=[];
+    for(var k=0;k<t.pieces.length;k++){
+      var p=t.pieces[k];
+      if(!a[p[0]])continue;
+      if(filled(row[p[2]-1])){skipped.push(p[1]);continue} // quelqu'un l'a déjà renseignée
+      await writeCell(cur.type,p[2],v.row,a[p[0]]==="oui"?"X":"'+");
+      done.push(p[1]+" : "+(a[p[0]]==="oui"?"X":"+"));
+    }
+    if(com){
+      var oldC=clean(row[t.comCol-1]);
+      await writeCell(cur.type,t.comCol,v.row,asText(oldC?oldC+" ; "+com:com));
+    }
+    var oldS=clean(row[t.siteCol-1]),newS=oldS;
+    if(!oldS)newS=site;
+    else if(oldS.toLowerCase().indexOf(site.toLowerCase())<0)newS=oldS+" / "+site;
+    if(newS!==oldS)await writeCell(cur.type,t.siteCol,v.row,newS);
+    var msg="Enregistré pour "+v.chrono+" ("+site+")"+(done.length?" : "+done.join(", "):"")+".";
+    if(skipped.length)msg+=" Déjà renseignée par quelqu'un d'autre, non modifiée : "+skipped.join(", ")+".";
+    reset();
+    say("note",msg);
+  }catch(e){
+    say("err",e&&e.code==="stale"?"La base a changé depuis le chargement. Rechargez la page.":explain(e)+" Vérifiez la ligne dans la base avant de recommencer.");
+    update();
+  }
+}
+function reset(){
+  cur.vehicle=null;cur.remaining=[];
+  $("chrono").value="";$("sugg").hidden=true;
+  ["vehBlock","piecesBlock","nothing","extra"].forEach(function(i){$(i).hidden=true});
+  $("chronoBlock").hidden=false;$("pieces").textContent="";$("comment").value="";
+  update();
+  $("chrono").focus();
+}
+
+/* ---------- choix du type ---------- */
+async function setType(type){
+  cur.type=type;
+  resetDown();$("chrono").value="";$("sugg").hidden=true;$("chronoBlock").hidden=false;
+  try{
+    var L=await loadList(type);
+    $("baseinfo").textContent="Base : "+L.length+" "+TYPES[type].label+(L.length>1?"s":"")+" disponibles.";
+    $("chrono").focus();
+  }catch(e){say("err",explain(e))}
+  update();
+}
+
+function wire(){
+  document.querySelectorAll('input[name="type"]').forEach(function(i){i.addEventListener("change",function(){if(i.checked)setType(i.value)})});
+  document.querySelectorAll('input[name="site"]').forEach(function(i){i.addEventListener("change",update)});
+  $("chrono").addEventListener("input",function(){showSuggestions();update()});
+  $("comment").addEventListener("input",update);
+  $("change").addEventListener("click",function(){reset()});
+  $("form").addEventListener("submit",save);
+}
+
+async function start(d){
+  wire();
+  try{mcp=await window.claude.use("mcp")}catch(e){mcp=null}
+  if(!mcp){
+    $("baseinfo").textContent="Base non joignable.";
+    say("err","Ce formulaire lit et écrit dans Google Sheets. Ouvrez-le depuis claude.ai avec votre compte, connecteur Google Sheets activé.");
+    document.querySelectorAll("input,textarea,button").forEach(function(x){x.disabled=true});
+    return;
+  }
+  $("baseinfo").textContent="Connexion à la base…";
+  if(d&&d.type){
+    var r=$("type-"+d.type);if(r){r.checked=true;await setType(d.type)}
+    if(d.chrono)$("chrono").value=d.chrono;
+    if(d.site){var s=$("site-"+d.site);if(s)s.checked=true}
+    if(d.picked&&d.chrono&&lists[d.type]){
+      var v=lists[d.type].find(function(x){return x.chrono===d.chrono});
+      if(v){await chooseVehicle(v,d.answers||{});$("comment").value=d.comment||"";update()}
+    }else showSuggestions();
+  }
+}
+var boot=window.claude&&window.claude.hot&&window.claude.hot.ready;
+if(boot)window.claude.hot.ready(start);else start({});
+})();
+</script>
+</body>
+</html>
