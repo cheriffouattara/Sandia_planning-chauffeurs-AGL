@@ -1,158 +1,161 @@
-# Créer vous-même le formulaire d'inventaire (version Microsoft 365)
+# Formulaire d'inventaire avec Power Apps, pas à pas (première fois)
 
-## 1. Ce que le formulaire fait (la logique à reproduire)
+Ce guide remplace la version précédente. Il est plus simple : **une seule liste SharePoint** pour les tracteurs et les remorques, et **Power Apps seul**. Power Automate n'est pas nécessaire : l'application écrit elle-même dans la liste.
 
-| Étape | Règle |
-|---|---|
-| 1 | Premier champ : **Réalisé par** (liste : Koné Moussa, Kouassi Grâce, Cissé Allassane Bacongo, N'Guessan Beugré Médard, ABAKA, ou autre nom). |
-| 2 | **Type** : Tracteur ou Remorque. Le type décide de la feuille lue et de la liste de pièces. |
-| 3 | **Chrono** : on tape au moins 2 chiffres. L'écran propose seulement les chronos de la base qui **commencent** par ces chiffres (8 maximum). Il faut en choisir un. Aucune saisie libre. |
-| 4 | Au choix du chrono, on **relit la ligne** dans la base. Une pièce est « déjà renseignée » si sa cellule contient X ou +. Seules les autres pièces sont affichées. |
-| 5 | Pour chaque pièce affichée : **Oui** (enregistré X) ou **Non** (enregistré +). |
-| 6 | **Commentaire** facultatif, **Site** (Vridi ou Yopougon). |
-| 7 | **Enregistrer** : on relit encore la ligne, on écrit seulement les pièces encore vides, le commentaire (ajouté à l'existant, séparé par « ; »), le site choisi (il remplace l'ancien) et le nom (ajouté s'il n'y est pas déjà, séparé par « / »). |
+Je n'ai pas pu tester ces étapes dans votre environnement Microsoft 365. Les noms de menus peuvent légèrement différer chez vous. Si une formule affiche une erreur, c'est presque toujours un nom de colonne : cliquez sur le nom dans le panneau Données et utilisez celui que Power Apps affiche.
 
-Pièces par type :
-- **Tracteur** : carte de stationnement, carte grise, carte de transport, vignette, assurance, récépissé, autorisation de circuler.
-- **Remorque** : les mêmes, plus la **patente** en premier.
+## Étape 0 : vérifier que vous avez Power Apps (2 minutes)
 
-## 2. Comment j'ai fait la version actuelle
+1. Ouvrez https://make.powerapps.com et connectez-vous avec votre compte AGL.
+2. Si la page s'ouvre avec « Créer » dans le menu de gauche, vous pouvez continuer.
+3. Sinon, demandez à votre service informatique l'accès à Power Apps et à SharePoint.
 
-- Une page web (HTML et JavaScript) qui lit et écrit dans un **Google Sheet** contenant la Base, avec le connecteur Google Sheets de la personne qui ouvre la page.
-- La Base a été téléversée dans Drive et convertie en Google Sheet. Les deux onglets TRACTEUR et REMORQUE gardent les mêmes colonnes. Les colonnes COMMENTAIRE, RÉALISÉ PAR et SITE sont à la fin.
-- **Lecture :** une seule demande par type, de A1 à P400. Je garde les lignes dont la colonne C (chrono) ne contient que des chiffres. Cela écarte les en-têtes répétés au milieu du tableau.
-- **Écriture :** une demande par cellule modifiée, jamais une ligne entière, pour ne pas écraser les autres colonnes.
-- **Piège du signe +** : un « + » seul est lu comme une formule et donne #ERROR!. Il faut l'écrire avec une apostrophe devant (`'+`), qui n'est pas stockée.
-- **Pièges de la Base :** le chrono est un nombre dans le fichier mais du texte pour l'écran. Les cellules peuvent contenir des espaces (« + »), donc on compare après avoir retiré les espaces.
+## Étape 1 : préparer le fichier Excel (sur votre ordinateur)
 
-Cette version ne convient pas à vos agents : elle exige un compte Claude avec le connecteur Google Sheets. D'où la version Microsoft ci-dessous.
+1. Faites une **copie** de `BASE_INVENTAIRE_mis_a_jour.xlsx`. Ne touchez pas à l'original.
+2. Dans la copie, créez une **nouvelle feuille** appelée `Inventaire`.
+3. Dans la ligne 1, écrivez exactement ces en-têtes, sans accents ni espaces :
 
-## 3. Ce que Microsoft Forms seul ne sait pas faire
+   `Type | Chronos | Immat | Marque | Patente | CS | CG | CT | Vignette | Assurance | Recepisse | Autorisation | Commentaire | RealisePar | Site`
 
-Microsoft Forms n'a ni suggestion de réponse tirée d'une base, ni questions qui dépendent d'une ligne d'un tableau. Il ne peut donc pas :
-- proposer les chronos de la base pendant la frappe ;
-- n'afficher que les pièces manquantes.
+4. Copiez les lignes des deux feuilles d'origine dans `Inventaire` :
+   - Tracteurs : `Type` = Tracteur. Laissez `Patente` vide. Les autres colonnes se recopient dans l'ordre : chrono, immatriculation, marque, CS à Autorisation, commentaire, réalisé par, site.
+   - Remorques : `Type` = Remorque, avec la patente.
+   - **N'importez pas les lignes d'en-tête répétées** (celles où la colonne Chronos contient « CHRONOS »).
+5. Sélectionnez la colonne **Chronos** et mettez-la au **format Texte** (Accueil, menu des formats). Cela évite que Power Apps l'affiche avec un séparateur de milliers. Retapez les chronos si Excel les a déjà convertis en nombres.
+6. Sélectionnez toutes les données (en-têtes inclus), **Insertion > Tableau**, cochez « Mon tableau comporte des en-têtes ». Notez le nom du tableau (Création de tableau, en haut à gauche).
 
-Le plus proche avec Forms seul : un formulaire où le chrono est du texte libre et où chaque pièce a 3 réponses (Oui, Non, Déjà renseignée), avec un flux Power Automate qui écrit dans le tableau et vérifie le chrono après coup. C'est possible, mais ce n'est pas ce que vous avez décrit.
+## Étape 2 : créer la liste SharePoint
 
-**Pour obtenir exactement votre formulaire, utilisez Power Apps** (inclus dans la plupart des licences Microsoft 365, avec les connecteurs SharePoint et Excel). Si Power Apps n'est pas disponible chez vous, demandez à votre service informatique avant de commencer.
+1. Onglet **Création de tableau > Exporter > Exporter la table vers une liste SharePoint**.
+2. Collez l'adresse de votre site SharePoint, par exemple `https://agl.sharepoint.com/sites/flotte`. Demandez-la à votre service informatique si vous ne l'avez pas.
+3. Nommez la liste `Inventaire`, puis terminez.
+4. Ouvrez la liste dans SharePoint et vérifiez qu'elle contient toutes les lignes (environ 470 véhicules). Toutes les colonnes de pièces doivent être du type **Ligne de texte unique**. SharePoint ajoute une colonne « Titre » : ignorez-la.
 
-## 4. Création de A à Z avec Power Apps et une liste SharePoint
+## Étape 3 : créer l'application
 
-Je n'ai pas pu tester ces étapes dans votre environnement Microsoft 365. Les noms de menus peuvent varier un peu. Les formules sont écrites en Power Fx et sont à adapter aux noms exacts de vos colonnes.
+1. Sur make.powerapps.com : **Créer > Application canevas vide**, format **Téléphone**, nom `Inventaire AGL`.
+2. Dans le menu de gauche, **Données > Ajouter des données > SharePoint**. Collez l'adresse du site, cochez la liste `Inventaire`, puis Connecter.
+3. **Paramètres > Général** : mettez « Limite de lignes de données » à **2000**.
 
-### 4.1 Préparer les données (sur votre ordinateur)
+## Étape 4 : les contrôles (Insertion dans le menu du haut)
 
-1. Faites une **copie** de BASE_INVENTAIRE_mis_a_jour.xlsx pour la saisie. Gardez la Base d'origine intacte.
-2. Dans la copie, pour chaque feuille : supprimez les lignes d'en-tête répétées au milieu des données. Renommez les colonnes sans accents ni espaces :
-   - Tracteur : `N, Marque, Chronos, Immat, Type, CS, CG, CT, Vignette, Assurance, Recepisse, Autorisation, Commentaire, RealisePar, Site`
-   - Remorque : même liste, avec `Patente` avant `CS`.
-3. Sélectionnez les données, puis **Insérer > Tableau** (cochez « Mon tableau comporte des en-têtes »). Nommez les tableaux `tblTracteur` et `tblRemorque` (onglet Création de tableau).
-4. Dans chaque tableau, **Création de tableau > Exporter > Exporter la table vers une liste SharePoint**. Collez l'adresse de votre site SharePoint et nommez les listes `Tracteur` et `Remorque`.
-5. Dans chaque liste, vérifiez que toutes les colonnes de pièces sont du type **Ligne de texte unique**. Cela évite le problème du signe + : SharePoint enregistre le texte tel quel.
+Pour chaque contrôle : insérez-le, renommez-le dans l'arbre de gauche, puis collez la formule dans la propriété indiquée (barre de formule, en haut). Placez-les dans cet ordre, de haut en bas.
 
-### 4.2 Créer l'application
+| Contrôle | Nom | Propriété | Formule |
+|---|---|---|---|
+| Liste déroulante | `ddQui` | `Items` | `["Koné Moussa";"Kouassi Grâce";"Cissé Allassane Bacongo";"N'Guessan Beugré Médard";"ABAKA"]` |
+| Boutons radio | `rdType` | `Items` | `["Tracteur";"Remorque"]` |
+| Boutons radio | `rdType` | `Default` | `""` |
+| Boutons radio | `rdType` | `OnChange` | `Set(varVeh, Blank()); Clear(colPieces); Reset(txtChrono)` |
+| Zone de texte | `txtChrono` | `HintText` | `"Tapez les premiers chiffres"` |
+| Zone de texte | `txtChrono` | `Visible` | `IsBlank(varVeh)` |
+| Galerie verticale vide | `galSugg` | `Items` | voir bloc 1 |
+| Galerie verticale vide | `galSugg` | `Visible` | `IsBlank(varVeh)` |
+| Étiquette (dans galSugg) | | `Text` | `ThisItem.Chronos & "  " & ThisItem.Immat` |
+| Étiquette | `lblVeh` | `Text` | `varVeh.Chronos & "  " & varVeh.Immat` |
+| Étiquette | `lblVeh` | `Visible` | `!IsBlank(varVeh)` |
+| Bouton | `btnChange` | `Text` / `Visible` | `"Changer"` / `!IsBlank(varVeh)` |
+| Bouton | `btnChange` | `OnSelect` | `Set(varVeh, Blank()); Clear(colPieces); Reset(txtChrono)` |
+| Galerie verticale vide | `galPieces` | `Items` | `colPieces` |
+| Galerie verticale vide | `galPieces` | `Visible` | `!IsBlank(varVeh)` |
+| Étiquette (dans galPieces) | | `Text` | `ThisItem.Nom` |
+| Boutons radio (dans galPieces) | `rdYN` | `Items` / `Default` | `["Oui";"Non"]` / `""` |
+| Étiquette | `lblRien` | `Text` | `"Toutes les pièces sont déjà renseignées. Rien à saisir."` |
+| Étiquette | `lblRien` | `Visible` | `!IsBlank(varVeh) && CountRows(colPieces)=0` |
+| Zone de texte | `txtCom` | `HintText` | `"Commentaire (facultatif)"` |
+| Boutons radio | `rdSite` | `Items` / `Default` | `["Vridi";"Yopougon"]` / `""` |
+| Bouton | `btnSave` | `Text` | `"Enregistrer"` |
 
-1. Allez sur make.powerapps.com, **Créer > Application canevas vide**, format **Téléphone**.
-2. **Données > Ajouter des données > SharePoint** : ajoutez les listes Tracteur et Remorque.
-3. **Paramètres > Fonctionnalités à venir ou Général** : portez la « limite de lignes de données » à 2000.
+`txtCom`, `rdSite` et `btnSave` ont aussi `Visible = !IsBlank(varVeh) && CountRows(colPieces)>0`.
 
-### 4.3 L'écran
-
-Contrôles, de haut en bas :
-
-| Contrôle | Nom | Réglage |
-|---|---|---|
-| Liste déroulante | `ddQui` | `Items = ["Koné Moussa";"Kouassi Grâce";"Cissé Allassane Bacongo";"N'Guessan Beugré Médard";"ABAKA"]` |
-| Boutons radio | `rdType` | `Items = ["Tracteur";"Remorque"]` |
-| Zone de texte | `txtChrono` | indice : « 4119… » |
-| Galerie verticale | `galSugg` | voir ci-dessous |
-| Galerie verticale | `galPieces` | voir ci-dessous |
-| Zone de texte (multiligne) | `txtCom` | commentaire |
-| Boutons radio | `rdSite` | `Items = ["Vridi";"Yopougon"]` |
-| Bouton | `btnSave` | « Enregistrer » |
-
-**OnChange de `rdType`** (charge les chronos du bon type dans une seule collection) :
+**Chargement au démarrage.** Cliquez sur **App** dans l'arbre, propriété `OnStart` :
 ```
-ClearCollect(colVeh,
-  If(rdType.Selected.Value="Tracteur",
-     ShowColumns(Tracteur,"ID","Chronos","Immat","Marque"),
-     ShowColumns(Remorque,"ID","Chronos","Immat","Marque")));
-Reset(txtChrono); Set(varVeh, Blank())
+ClearCollect(colVeh, ShowColumns(Inventaire, "ID", "Type", "Chronos", "Immat", "Marque"));
+Set(varVeh, Blank())
+```
+Cliquez ensuite sur les trois points de App > **Exécuter OnStart** pour le lancer une fois dans l'éditeur.
+
+**Bloc 1, `Items` de `galSugg` (suggestions de chrono)** :
+```
+If(Len(txtChrono.Text) >= 2,
+   FirstN(Filter(colVeh, Type = rdType.Selected.Value, StartsWith(Text(Chronos), txtChrono.Text)), 8))
 ```
 
-**Items de `galSugg`** (suggestions) :
+**Bloc 2, `OnSelect` de l'étiquette dans `galSugg` (relit le véhicule et calcule les pièces restantes)** :
 ```
-If(Len(txtChrono.Text)>=2,
-   FirstN(Filter(colVeh, StartsWith(Text(Chronos), txtChrono.Text)), 8))
-```
-Dans la galerie, une étiquette affiche `ThisItem.Chronos` et une autre `ThisItem.Immat`.
-
-**OnSelect de la galerie** (relit la ligne et calcule les pièces restantes) :
-```
-Set(varVeh, LookUp(If(rdType.Selected.Value="Tracteur", Tracteur, Remorque), ID = ThisItem.ID));
+Set(varVeh, LookUp(Inventaire, ID = ThisItem.ID));
 ClearCollect(colPieces,
   Filter(
     Table(
-      {Col:"Patente", Nom:"Patente", Val: If(rdType.Selected.Value="Remorque", varVeh.Patente, "X")},
-      {Col:"CS", Nom:"Carte de stationnement", Val: varVeh.CS},
-      {Col:"CG", Nom:"Carte grise", Val: varVeh.CG},
-      {Col:"CT", Nom:"Carte de transport", Val: varVeh.CT},
-      {Col:"Vignette", Nom:"Vignette", Val: varVeh.Vignette},
-      {Col:"Assurance", Nom:"Assurance", Val: varVeh.Assurance},
-      {Col:"Recepisse", Nom:"Récépissé d'immatriculation", Val: varVeh.Recepisse},
-      {Col:"Autorisation", Nom:"Autorisation de circuler", Val: varVeh.Autorisation}
+      {Col:"Patente",      Nom:"Patente",                      Val: varVeh.Patente},
+      {Col:"CS",           Nom:"Carte de stationnement",       Val: varVeh.CS},
+      {Col:"CG",           Nom:"Carte grise",                  Val: varVeh.CG},
+      {Col:"CT",           Nom:"Carte de transport",           Val: varVeh.CT},
+      {Col:"Vignette",     Nom:"Vignette",                     Val: varVeh.Vignette},
+      {Col:"Assurance",    Nom:"Assurance",                    Val: varVeh.Assurance},
+      {Col:"Recepisse",    Nom:"Récépissé d'immatriculation",  Val: varVeh.Recepisse},
+      {Col:"Autorisation", Nom:"Autorisation de circuler",     Val: varVeh.Autorisation}
     ),
-    Not(Upper(Trim(Val)) in ["X";"+"])
-  ))
+    !(Upper(Trim(Val)) in ["X"; "+"]) && (Col <> "Patente" || varVeh.Type = "Remorque")
+  ));
+Reset(txtCom)
 ```
-La ligne Patente vaut « X » pour un tracteur : elle est considérée comme déjà renseignée et n'apparaît donc jamais pour un tracteur. Si Power Apps signale une erreur de type sur `varVeh.Patente` quand le type est Tracteur, remplacez-la par `"X"` et traitez la Patente avec une galerie séparée visible seulement pour Remorque.
+La patente n'est jamais proposée pour un tracteur.
 
-**Items de `galPieces`** : `colPieces`. Dans chaque ligne : une étiquette `ThisItem.Nom` et un contrôle **Radio** `rdYN` avec `Items = ["Oui";"Non"]`, sans valeur par défaut.
-
-**Visible des blocs Commentaire, Site et Enregistrer** : `!IsBlank(varVeh)`. Ajoutez une étiquette « Toutes les pièces sont déjà renseignées. » visible si `!IsBlank(varVeh) && CountRows(colPieces)=0`.
-
-**DisplayMode de `btnSave`** :
+**Bloc 3, `DisplayMode` de `btnSave`** (le bouton reste grisé tant que tout n'est pas rempli) :
 ```
-If(!IsBlank(ddQui.Selected) && !IsBlank(rdSite.Selected) && !IsBlank(varVeh) && CountRows(colPieces)>0
-   && CountRows(Filter(galPieces.AllItems, IsBlank(rdYN.Selected))) = 0,
+If(!IsBlank(ddQui.Selected.Value) && !IsBlank(rdSite.Selected.Value) && !IsBlank(varVeh)
+   && CountRows(colPieces) > 0
+   && CountRows(Filter(galPieces.AllItems, IsBlank(rdYN.Selected.Value))) = 0,
    DisplayMode.Edit, DisplayMode.Disabled)
 ```
 
-**OnSelect de `btnSave`** (relit, puis écrit seulement ce qui est encore vide) :
+**Bloc 4, `OnSelect` de `btnSave`** (relit la ligne, n'écrit que les pièces encore vides) :
 ```
-Set(varFresh, LookUp(If(rdType.Selected.Value="Tracteur", Tracteur, Remorque), ID = varVeh.ID));
-ClearCollect(colRep, ForAll(galPieces.AllItems, {Col: Col, Val: If(rdYN.Selected.Value="Oui","X","+")}));
-// exemple pour le tracteur (répétez le motif pour chaque colonne ; pour la remorque, ajoutez Patente)
-Patch(Tracteur, varFresh, {
-  CS: If(Upper(Trim(varFresh.CS)) in ["X";"+"], varFresh.CS, Coalesce(LookUp(colRep, Col="CS").Val, varFresh.CS)),
-  CG: If(Upper(Trim(varFresh.CG)) in ["X";"+"], varFresh.CG, Coalesce(LookUp(colRep, Col="CG").Val, varFresh.CG)),
-  /* ... CT, Vignette, Assurance, Recepisse, Autorisation de la même façon ... */
-  Commentaire: If(IsBlank(txtCom.Text), varFresh.Commentaire, If(IsBlank(varFresh.Commentaire), txtCom.Text, varFresh.Commentaire & " ; " & txtCom.Text)),
-  Site: rdSite.Selected.Value,
-  RealisePar: If(IsBlank(varFresh.RealisePar), ddQui.Selected.Value,
-                 If(ddQui.Selected.Value in varFresh.RealisePar, varFresh.RealisePar, varFresh.RealisePar & " / " & ddQui.Selected.Value))
+Set(varFresh, LookUp(Inventaire, ID = varVeh.ID));
+ClearCollect(colRep, ForAll(galPieces.AllItems, {Col: Col, Val: If(rdYN.Selected.Value = "Oui", "X", "+")}));
+Patch(Inventaire, varFresh, {
+  Patente:      If(Upper(Trim(varFresh.Patente)) in ["X";"+"],      varFresh.Patente,      Coalesce(LookUp(colRep, Col="Patente").Val,      varFresh.Patente)),
+  CS:           If(Upper(Trim(varFresh.CS)) in ["X";"+"],           varFresh.CS,           Coalesce(LookUp(colRep, Col="CS").Val,           varFresh.CS)),
+  CG:           If(Upper(Trim(varFresh.CG)) in ["X";"+"],           varFresh.CG,           Coalesce(LookUp(colRep, Col="CG").Val,           varFresh.CG)),
+  CT:           If(Upper(Trim(varFresh.CT)) in ["X";"+"],           varFresh.CT,           Coalesce(LookUp(colRep, Col="CT").Val,           varFresh.CT)),
+  Vignette:     If(Upper(Trim(varFresh.Vignette)) in ["X";"+"],     varFresh.Vignette,     Coalesce(LookUp(colRep, Col="Vignette").Val,     varFresh.Vignette)),
+  Assurance:    If(Upper(Trim(varFresh.Assurance)) in ["X";"+"],    varFresh.Assurance,    Coalesce(LookUp(colRep, Col="Assurance").Val,    varFresh.Assurance)),
+  Recepisse:    If(Upper(Trim(varFresh.Recepisse)) in ["X";"+"],    varFresh.Recepisse,    Coalesce(LookUp(colRep, Col="Recepisse").Val,    varFresh.Recepisse)),
+  Autorisation: If(Upper(Trim(varFresh.Autorisation)) in ["X";"+"], varFresh.Autorisation, Coalesce(LookUp(colRep, Col="Autorisation").Val, varFresh.Autorisation)),
+  Commentaire:  If(IsBlank(txtCom.Text), varFresh.Commentaire,
+                   If(IsBlank(varFresh.Commentaire), txtCom.Text, varFresh.Commentaire & " ; " & txtCom.Text)),
+  Site:         rdSite.Selected.Value,
+  RealisePar:   If(IsBlank(varFresh.RealisePar), ddQui.Selected.Value,
+                   If(ddQui.Selected.Value in varFresh.RealisePar, varFresh.RealisePar,
+                      varFresh.RealisePar & " / " & ddQui.Selected.Value))
 });
 Notify("Enregistré pour " & varVeh.Chronos, NotificationType.Success);
-Set(varVeh, Blank()); Reset(txtChrono); Reset(txtCom)
+Set(varVeh, Blank()); Clear(colPieces); Reset(txtChrono); Reset(txtCom)
 ```
-Remplacez `Tracteur` par `Remorque` dans une branche `If(rdType...)` ou faites deux boutons visibles selon le type.
 
-### 4.4 Publier et partager
+## Étape 5 : tester dans l'éditeur
 
-1. **Enregistrer, puis Publier**.
-2. **Partager** : ajoutez vos agents (ou un groupe de sécurité) comme utilisateurs de l'application.
-3. Donnez-leur aussi les droits **Contribution** sur les deux listes SharePoint.
-4. Ils ouvrent l'application depuis l'application mobile Power Apps ou depuis un navigateur.
+Appuyez sur F5 (aperçu) et vérifiez :
+1. Tapez « 4119 » après avoir choisi Tracteur : les chronos de la liste apparaissent.
+2. Choisissez-en un dont certaines pièces sont déjà à X : elles ne sont pas proposées.
+3. Répondez Oui à une pièce et Non à une autre, choisissez un site et enregistrez.
+4. Ouvrez la liste SharePoint : la pièce Oui contient `X`, la pièce Non contient `+`, et Site, RealisePar et Commentaire sont remplis.
+5. Choisissez un véhicule complet : vous voyez « rien à saisir ».
 
-### 4.5 Retrouver un fichier Excel à jour
+## Étape 6 : publier et partager
 
-Sur chaque liste SharePoint : **Exporter > Exporter vers Excel**. Pour retrouver la mise en forme exacte de la Base, copiez les valeurs dans la copie d'origine par chronos.
+1. **Fichier > Enregistrer**, puis **Publier**.
+2. **Partager** (en haut à droite) : ajoutez vos agents ou un groupe. Ce sont des comptes de votre organisation.
+3. Dans SharePoint, donnez à ces mêmes personnes le droit **Contribution** sur la liste `Inventaire` (Paramètres de la liste, Autorisations). Sans cela, l'application s'ouvre mais l'enregistrement échoue.
+4. Vos agents installent l'application Power Apps sur leur téléphone (ou ouvrent le lien dans un navigateur) et se connectent avec leur compte AGL.
 
-## 5. Contrôles à faire après la création
+## Étape 7 : récupérer un Excel à jour
 
-1. Choisir un chrono dont toutes les pièces sont renseignées : l'écran doit afficher le message « rien à saisir ».
-2. Choisir un chrono avec 2 pièces manquantes : seules ces 2 pièces apparaissent.
-3. Répondre Non : la cellule doit contenir un simple +, pas une erreur.
-4. Enregistrer depuis deux téléphones à la fois sur le même véhicule : la pièce déjà saisie ne doit pas être écrasée.
-5. Vérifier que la colonne Site reçoit exactement le site choisi.
+Dans la liste SharePoint : **Exporter > Exporter vers Excel**. Le fichier obtenu est à plat, une ligne par véhicule. Pour retrouver la mise en forme de votre Base, copiez les valeurs par chrono dans une copie de la Base.
+
+## Ce que cette version ne fait pas
+
+- Elle demande un **compte AGL** pour se connecter. Il n'existe pas de lien ouvert sans identification avec Power Apps.
+- Si deux agents enregistrent le même véhicule exactement au même moment, le dernier enregistrement gagne sur les cases de commentaire et de site.
