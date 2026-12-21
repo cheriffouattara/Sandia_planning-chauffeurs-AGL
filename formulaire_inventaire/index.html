@@ -50,6 +50,8 @@ legend,.lbl{font:600 15px/1.2 var(--font-display);text-transform:uppercase;lette
 .seg.yn input[value="non"]:checked+label{background:var(--no-bg);border-color:var(--no);color:var(--no)}
 input[type=text],textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:8px;padding:12px 12px;min-height:48px}
 textarea{min-height:76px;resize:vertical}
+select{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:8px;padding:12px;min-height:48px}
+select:focus-visible{outline:3px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
 input[type=text]:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
 .sugg{display:flex;flex-direction:column;border:1.5px solid var(--line);border-radius:8px;overflow:hidden}
 .sugg button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;gap:12px;padding:12px;min-height:48px;align-items:center;cursor:pointer;border-top:1px solid var(--line)}
@@ -85,6 +87,20 @@ button.go:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
   <div id="status" aria-live="polite"></div>
 
   <form class="card" id="form" autocomplete="off">
+    <fieldset>
+      <legend><label for="who" style="all:inherit">Réalisé par</label></legend>
+      <select id="who">
+        <option value="">Choisir…</option>
+        <option>Koné Moussa</option>
+        <option>Kouassi Grâce</option>
+        <option>Cissé Allassane Bacongo</option>
+        <option>N'Guessan Beugré Médard</option>
+        <option>ABAKA</option>
+        <option value="__autre">Autre…</option>
+      </select>
+      <input type="text" id="whoOther" placeholder="Nom et prénom" hidden>
+    </fieldset>
+
     <fieldset>
       <legend>Type de matériel</legend>
       <div class="seg" id="typeseg">
@@ -134,8 +150,8 @@ var SHEET_ID="13C6gp98M8cTTJb9v-t22tOliNb5EVYhCyr_DBNeGw1w";
 var SERVER="Google Sheets";
 // col = numéro de colonne dans la feuille (A=1). La base garde sa structure d'origine.
 var TYPES={
-  TRACTEUR:{label:"tracteur",comCol:13,siteCol:15,pieces:[["CS","Carte de stationnement",6],["CG","Carte grise",7],["CT","Carte de transport",8],["V","Vignette",9],["A","Assurance",10],["R","Récépissé d'immatriculation",11],["AU","Autorisation de circuler",12]]},
-  REMORQUE:{label:"remorque",comCol:14,siteCol:16,pieces:[["PAT","Patente",6],["CS","Carte de stationnement",7],["CG","Carte grise",8],["CT","Carte de transport",9],["V","Vignette",10],["A","Assurance",11],["R","Récépissé d'immatriculation",12],["AU","Autorisation de circuler",13]]}
+  TRACTEUR:{label:"tracteur",comCol:13,whoCol:14,siteCol:15,pieces:[["CS","Carte de stationnement",6],["CG","Carte grise",7],["CT","Carte de transport",8],["V","Vignette",9],["A","Assurance",10],["R","Récépissé d'immatriculation",11],["AU","Autorisation de circuler",12]]},
+  REMORQUE:{label:"remorque",comCol:14,whoCol:15,siteCol:16,pieces:[["PAT","Patente",6],["CS","Carte de stationnement",7],["CG","Carte grise",8],["CT","Carte de transport",9],["V","Vignette",10],["A","Assurance",11],["R","Récépissé d'immatriculation",12],["AU","Autorisation de circuler",13]]}
 };
 var $=function(id){return document.getElementById(id)};
 var mcp=null, lists={}, cur={type:null,vehicle:null,remaining:[]};
@@ -266,13 +282,18 @@ function answers(){
   });
   return a;
 }
+function whoValue(){
+  var w=$("who").value;
+  if(w==="__autre")return $("whoOther").value.trim();
+  return w;
+}
 function siteValue(){var c=document.querySelector('input[name="site"]:checked');return c?c.value:""}
 function update(){
   var a=answers();
-  var ready=cur.vehicle&&cur.remaining.length>0&&cur.remaining.every(function(p){return a[p[0]]})&&siteValue();
+  var ready=cur.vehicle&&cur.remaining.length>0&&cur.remaining.every(function(p){return a[p[0]]})&&siteValue()&&whoValue();
   $("save").disabled=!ready;
   if(window.claude&&window.claude.hot&&window.claude.hot.snapshot){
-    window.claude.hot.snapshot(function(){return {type:cur.type,chrono:cur.vehicle?cur.vehicle.chrono:$("chrono").value,picked:!!cur.vehicle,answers:a,comment:$("comment").value,site:siteValue()}});
+    window.claude.hot.snapshot(function(){return {type:cur.type,chrono:cur.vehicle?cur.vehicle.chrono:$("chrono").value,picked:!!cur.vehicle,answers:a,comment:$("comment").value,site:siteValue(),who:$("who").value,whoOther:$("whoOther").value}});
   }
 }
 
@@ -296,10 +317,11 @@ async function save(ev){
       var oldC=clean(row[t.comCol-1]);
       await writeCell(cur.type,t.comCol,v.row,asText(oldC?oldC+" ; "+com:com));
     }
-    var oldS=clean(row[t.siteCol-1]),newS=oldS;
-    if(!oldS)newS=site;
-    else if(oldS.toLowerCase().indexOf(site.toLowerCase())<0)newS=oldS+" / "+site;
-    if(newS!==oldS)await writeCell(cur.type,t.siteCol,v.row,newS);
+    var oldS=clean(row[t.siteCol-1]);
+    if(oldS!==site)await writeCell(cur.type,t.siteCol,v.row,site); // le site choisi remplace l'ancien
+    var who=whoValue(),oldW=clean(row[t.whoCol-1]);
+    if(!oldW)await writeCell(cur.type,t.whoCol,v.row,asText(who));
+    else if(oldW.toLowerCase().indexOf(who.toLowerCase())<0)await writeCell(cur.type,t.whoCol,v.row,asText(oldW+" / "+who));
     var msg="Enregistré pour "+v.chrono+" ("+site+")"+(done.length?" : "+done.join(", "):"")+".";
     if(skipped.length)msg+=" Déjà renseignée par quelqu'un d'autre, non modifiée : "+skipped.join(", ")+".";
     reset();
@@ -335,6 +357,15 @@ function wire(){
   document.querySelectorAll('input[name="site"]').forEach(function(i){i.addEventListener("change",update)});
   $("chrono").addEventListener("input",function(){showSuggestions();update()});
   $("comment").addEventListener("input",update);
+  $("who").addEventListener("change",function(){
+    $("whoOther").hidden=$("who").value!=="__autre";
+    try{localStorage.setItem("inv-who",$("who").value);localStorage.setItem("inv-who-other",$("whoOther").value)}catch(e){}
+    update();
+  });
+  $("whoOther").addEventListener("input",function(){
+    try{localStorage.setItem("inv-who-other",$("whoOther").value)}catch(e){}
+    update();
+  });
   $("change").addEventListener("click",function(){reset()});
   $("form").addEventListener("submit",save);
 }
@@ -349,6 +380,9 @@ async function start(d){
     return;
   }
   $("baseinfo").textContent="Connexion à la base…";
+  var w=d&&d.who,wo=d&&d.whoOther;
+  if(!w){try{w=localStorage.getItem("inv-who");wo=localStorage.getItem("inv-who-other")}catch(e){}}
+  if(w){$("who").value=w;if($("who").value!==w)$("who").value="";$("whoOther").hidden=$("who").value!=="__autre";if(wo)$("whoOther").value=wo}
   if(d&&d.type){
     var r=$("type-"+d.type);if(r){r.checked=true;await setType(d.type)}
     if(d.chrono)$("chrono").value=d.chrono;
