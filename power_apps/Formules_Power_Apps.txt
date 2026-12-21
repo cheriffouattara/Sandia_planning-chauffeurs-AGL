@@ -1,0 +1,67 @@
+FORMULES POWER APPS - à copier-coller une par une dans la barre de formule
+(chaque bloc indique le contrôle et la propriété concernés)
+
+======================================================================
+1. App > OnStart (chargement des véhicules)
+======================================================================
+ClearCollect(colVeh, ShowColumns(Inventaire, "ID", "Type", "Chronos", "Immat", "Marque"));
+Set(varVeh, Blank())
+
+======================================================================
+2. galSugg > Items (suggestions de chrono)
+======================================================================
+If(Len(txtChrono.Text) >= 2,
+   FirstN(Filter(colVeh, Type = rdType.Selected.Value, StartsWith(Text(Chronos), txtChrono.Text)), 8))
+
+======================================================================
+3. Étiquette dans galSugg > OnSelect (pièces restantes)
+======================================================================
+Set(varVeh, LookUp(Inventaire, ID = ThisItem.ID));
+ClearCollect(colPieces,
+  Filter(
+    Table(
+      {Col:"Patente",      Nom:"Patente",                      Val: varVeh.Patente},
+      {Col:"CS",           Nom:"Carte de stationnement",       Val: varVeh.CS},
+      {Col:"CG",           Nom:"Carte grise",                  Val: varVeh.CG},
+      {Col:"CT",           Nom:"Carte de transport",           Val: varVeh.CT},
+      {Col:"Vignette",     Nom:"Vignette",                     Val: varVeh.Vignette},
+      {Col:"Assurance",    Nom:"Assurance",                    Val: varVeh.Assurance},
+      {Col:"Recepisse",    Nom:"Récépissé d'immatriculation",  Val: varVeh.Recepisse},
+      {Col:"Autorisation", Nom:"Autorisation de circuler",     Val: varVeh.Autorisation}
+    ),
+    !(Upper(Trim(Val)) in ["X"; "+"]) && (Col <> "Patente" || varVeh.Type = "Remorque")
+  ));
+Reset(txtCom)
+
+======================================================================
+4. btnSave > DisplayMode (bouton actif)
+======================================================================
+If(!IsBlank(ddQui.Selected.Value) && !IsBlank(rdSite.Selected.Value) && !IsBlank(varVeh)
+   && CountRows(colPieces) > 0
+   && CountRows(Filter(galPieces.AllItems, IsBlank(rdYN.Selected.Value))) = 0,
+   DisplayMode.Edit, DisplayMode.Disabled)
+
+======================================================================
+5. btnSave > OnSelect (enregistrement)
+======================================================================
+Set(varFresh, LookUp(Inventaire, ID = varVeh.ID));
+ClearCollect(colRep, ForAll(galPieces.AllItems, {Col: Col, Val: If(rdYN.Selected.Value = "Oui", "X", "+")}));
+Patch(Inventaire, varFresh, {
+  Patente:      If(Upper(Trim(varFresh.Patente)) in ["X";"+"],      varFresh.Patente,      Coalesce(LookUp(colRep, Col="Patente").Val,      varFresh.Patente)),
+  CS:           If(Upper(Trim(varFresh.CS)) in ["X";"+"],           varFresh.CS,           Coalesce(LookUp(colRep, Col="CS").Val,           varFresh.CS)),
+  CG:           If(Upper(Trim(varFresh.CG)) in ["X";"+"],           varFresh.CG,           Coalesce(LookUp(colRep, Col="CG").Val,           varFresh.CG)),
+  CT:           If(Upper(Trim(varFresh.CT)) in ["X";"+"],           varFresh.CT,           Coalesce(LookUp(colRep, Col="CT").Val,           varFresh.CT)),
+  Vignette:     If(Upper(Trim(varFresh.Vignette)) in ["X";"+"],     varFresh.Vignette,     Coalesce(LookUp(colRep, Col="Vignette").Val,     varFresh.Vignette)),
+  Assurance:    If(Upper(Trim(varFresh.Assurance)) in ["X";"+"],    varFresh.Assurance,    Coalesce(LookUp(colRep, Col="Assurance").Val,    varFresh.Assurance)),
+  Recepisse:    If(Upper(Trim(varFresh.Recepisse)) in ["X";"+"],    varFresh.Recepisse,    Coalesce(LookUp(colRep, Col="Recepisse").Val,    varFresh.Recepisse)),
+  Autorisation: If(Upper(Trim(varFresh.Autorisation)) in ["X";"+"], varFresh.Autorisation, Coalesce(LookUp(colRep, Col="Autorisation").Val, varFresh.Autorisation)),
+  Commentaire:  If(IsBlank(txtCom.Text), varFresh.Commentaire,
+                   If(IsBlank(varFresh.Commentaire), txtCom.Text, varFresh.Commentaire & " ; " & txtCom.Text)),
+  Site:         rdSite.Selected.Value,
+  RealisePar:   If(IsBlank(varFresh.RealisePar), ddQui.Selected.Value,
+                   If(ddQui.Selected.Value in varFresh.RealisePar, varFresh.RealisePar,
+                      varFresh.RealisePar & " / " & ddQui.Selected.Value))
+});
+Notify("Enregistré pour " & varVeh.Chronos, NotificationType.Success);
+Set(varVeh, Blank()); Clear(colPieces); Reset(txtChrono); Reset(txtCom)
+
